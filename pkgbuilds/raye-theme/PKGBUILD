@@ -11,7 +11,7 @@ pkgname=('raye-theme' 'raye-icon-theme' 'raye-cursor-theme' 'raye-sound-theme'
          'raye-sddm-theme' 'raye-plymouth-theme' 'raye-grub-theme'
          'raye-desktop-defaults')
 pkgver=1.0.30.r207.g18a7a98
-pkgrel=7
+pkgrel=8
 arch=('any')
 url="https://github.com/Raye-Linux/theme"
 license=('CC-BY-SA-4.0')
@@ -135,6 +135,16 @@ package_raye-plymouth-theme() {
 
   cd "$pkgbase"
   _install_themes usr/share/plymouth/themes plymouth/raye
+
+  # The boot screen is Raye's own. This edition adds its name below the eye.
+  cat >> "$pkgdir/usr/share/plymouth/themes/raye/raye.script" <<'EOT'
+
+# ---- the name of this edition, low on the screen ----
+edition.image = text("Raye Arch", FONT_LARGE, "secondary");
+edition.sprite = Sprite(edition.image);
+edition.sprite.SetPosition(Window.GetX() + (Window.GetWidth() - edition.image.GetWidth()) / 2,
+                           Window.GetY() + Window.GetHeight() * 0.86, 10);
+EOT
 }
 
 package_raye-grub-theme() {

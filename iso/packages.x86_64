@@ -10,6 +10,7 @@ amd-ucode
 mkinitcpio
 mkinitcpio-archiso
 sudo
+plymouth
 networkmanager
 wpa_supplicant
 bluez
@@ -102,6 +103,7 @@ raye-icon-theme
 raye-cursor-theme
 raye-sound-theme
 raye-sddm-theme
+raye-plymouth-theme
 raye-desktop-defaults
 raye-style
 raye-shell
