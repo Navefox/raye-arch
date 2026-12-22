@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# The welcome shown once after the first sign-in, and the QML module with the
+# look it shares with Raye Setup. Both are built from the upstream installer
+# repository.
+#
+# Left out: the installer itself (the Calamares pages, jobs and scripts, and
+# the raye-installer-daemon program). Its jobs are written for Ubuntu's live
+# system, apt and signed boot loader, and need Arch versions first.
+
+pkgbase=raye-first-run
+pkgname=('raye-setup-qml' 'raye-first-run')
+pkgver=3.0.2.r85.g787841d
+pkgrel=1
+arch=('x86_64')
+url="https://github.com/Raye-Linux/installer"
+license=('GPL-3.0-or-later')
+makedepends=('cmake' 'git' 'ninja' 'qt6-base' 'qt6-declarative')
+checkdepends=('desktop-file-utils' 'python-pytest' 'raye-style')
+_commit=787841d3c5f91af7cc0d2c72962ca66b1e8b8818
+source=("$pkgbase::git+https://github.com/Raye-Linux/installer.git#commit=$_commit")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$pkgbase"
+  local _version
+  _version=$(sed -n '1s/^[^ ]* (\(.*\)) .*$/\1/p' debian/changelog)
+  printf '%s.r%s.g%s' "${_version//[-~]/.}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  # Upstream keeps its helper programs in /usr/libexec, which Arch does not
+  # use. Every Raye package installs them in /usr/lib/raye and looks there.
+  grep -rIlZ '/usr/libexec/raye' "$pkgbase/app" |
+    xargs -0r sed -i 's|/usr/libexec/raye|/usr/lib/raye/raye|g'
+}
+
+build() {
+  cmake -S "$pkgbase" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_SKIP_RPATH=ON \
+    -DBUILD_TESTING=OFF
+  cmake --build build
+}
+
+check() {
+  # A build of its own: with the tests on, upstream's CMake file stops when
+  # pytest is missing, which must not stop a build that skips the tests.
+  cmake -S "$pkgbase" -B build-tests -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DBUILD_TESTING=ON \
+    -DRAYE_UI_QML_DIR="${RAYE_UI_QML_DIR:-/usr/lib/qt6/qml}"
+  cmake --build build-tests
+  # The Python tests are about the installer's jobs and the .deb files.
+  ctest --test-dir build-tests --output-on-failure --no-tests=error -E '^python$'
+  desktop-file-validate "$pkgbase"/usr/share/applications/raye-first-run.desktop \
+    "$pkgbase"/etc/xdg/autostart/raye-first-run.desktop
+}
+
+package_raye-setup-qml() {
+  pkgdesc="The look of Raye Setup and the Raye welcome, as a QML module"
+  # The pictures of the setup pages are under the Creative Commons licence.
+  license=('GPL-3.0-or-later AND CC-BY-SA-4.0')
+  # Colours, fonts and motion come from the org.raye.ui module of raye-style.
+  depends=('glibc' 'libstdc++' 'qt6-base' 'qt6-declarative' 'raye-style')
+  optdepends=('inter-font: the font of the pages')
+
+  local _module="$pkgdir/usr/lib/qt6/qml/org/raye/setup"
+  install -Dm644 -t "$_module" "$pkgbase"/qml/org/raye/setup/{qmldir,plugins.qmltypes,*.qml}
+  # The module looks for its pictures in a folder next to its own files.
+  install -Dm644 -t "$_module/illustrations" "$pkgbase"/assets/illustrations/*.png
+  # The module does not load without this plugin. It only talks to the
+  # installer's program, and says so when that program is not there.
+  install -Dm755 -t "$_module" build/app/setup-bridge/librayesetupplugin.so
+}
+
+package_raye-first-run() {
+  pkgdesc="Raye welcome after the first sign-in: recovery key, updates, apps and look"
+  # kreadconfig6 and kwriteconfig6 (kconfig) read and set the desktop style.
+  depends=('glibc' 'kconfig' 'libstdc++' 'qt6-base' 'qt6-declarative'
+           "raye-setup-qml=$pkgver-$pkgrel")
+  optdepends=('raye-settings: the pages the welcome opens'
+              'raye-store: the button that opens the Store'
+              'raye-theme: the icon of the welcome')
+
+  DESTDIR="$pkgdir" cmake --install build
+  # The plugin is packaged with the module, above.
+  rm -r "$pkgdir/usr/lib"
+
+  # The first file starts the welcome at sign-in, where it closes at once
+  # when it was already seen. The second is its entry in the Start menu.
+  install -Dm644 -t "$pkgdir/etc/xdg/autostart" "$pkgbase/etc/xdg/autostart/raye-first-run.desktop"
+  install -Dm644 -t "$pkgdir/usr/share/applications" "$pkgbase/usr/share/applications/raye-first-run.desktop"
+}
