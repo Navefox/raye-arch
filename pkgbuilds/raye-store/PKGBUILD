@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# The Raye Store, and the tool that gives installed Windows programs their
+# Start menu entries, built from one upstream repository.
+#
+# On Arch the Store works with Flathub, AppImages, Windows programs and,
+# through PackageKit, the Arch packages. Left out: everything that needs apt
+# or dpkg. That is the helper that installs .deb files as root with its
+# polkit actions, the window a .deb file opens in, and the one-time move of
+# old Flatpak apps to Ubuntu packages.
+
+pkgbase=raye-store
+pkgname=('raye-store' 'raye-windows-ui')
+pkgver=2.0.8.r87.g118433a
+pkgrel=1
+arch=('x86_64')
+url="https://github.com/Raye-Linux/store"
+license=('GPL-3.0-or-later')
+makedepends=('appstream' 'appstream-qt' 'cmake' 'extra-cmake-modules' 'flatpak' 'git' 'glib2'
+             'kcoreaddons' 'kdbusaddons' 'ki18n' 'kirigami' 'kirigami-addons' 'knotifications'
+             'kwindowsystem' 'ninja' 'packagekit-qt6' 'python' 'qt6-base' 'qt6-declarative')
+checkdepends=('desktop-file-utils')
+_commit=118433aa6e13b4de67723aa4fa822424944ffaa6
+source=("$pkgbase::git+https://github.com/Raye-Linux/store.git#commit=$_commit")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$pkgbase"
+  local _version
+  _version=$(sed -n '1s/^[^ ]* (\(.*\)) .*$/\1/p' debian/changelog)
+  printf '%s.r%s.g%s' "${_version//[-~]/.}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  # Upstream keeps its helper programs in /usr/libexec, which Arch does not
+  # use. Every Raye package installs them in /usr/lib/raye and looks there.
+  grep -rIlZ --exclude-dir=.git '/usr/libexec/raye' "$pkgbase" |
+    xargs -0r sed -i 's|/usr/libexec/raye|/usr/lib/raye/raye|g'
+  sed -i 's|^set(RAYE_LIBEXECDIR libexec)$|set(RAYE_LIBEXECDIR lib/raye)|' "$pkgbase/CMakeLists.txt"
+
+  # The two buttons under "Repair" in the Store's settings run apt and dpkg
+  # and could only fail here, so that part of the page is hidden.
+  sed -i 's|^\( *\)SectionHeader {.*i18nc("@title", "Repair").*|\1visible: false\n&|' \
+    "$pkgbase/src/qml/SettingsPage.qml"
+}
+
+build() {
+  cmake -S "$pkgbase" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DBUILD_TESTING=ON
+  cmake --build build
+}
+
+check() {
+  # The two tests left out run dpkg, for the .deb helper that is not shipped.
+  ctest --test-dir build --output-on-failure --no-tests=error \
+    -E '^py-(extra|refresh_extra_updates)$'
+  desktop-file-validate "$pkgbase"/data/org.raye.store.desktop "$pkgbase"/data/autostart/*.desktop
+}
+
+package_raye-store() {
+  pkgdesc="Raye Store: find, install and update apps, games and Windows programs"
+  # The Store shows some Windows programs with their makers' own icons.
+  license=('GPL-3.0-or-later AND LicenseRef-app-icons')
+  # kioclient (kde-cli-tools) starts apps, kreadconfig6 (kconfig) and busctl
+  # (systemd) are run by the daily update.
+  depends=('appstream' 'appstream-qt' 'archlinux-appstream-data' 'bash' 'flatpak' 'glib2'
+           'kconfig' 'kcoreaddons' 'kdbusaddons' 'kde-cli-tools' 'ki18n' 'kirigami'
+           'knotifications' 'kwindowsystem' 'packagekit' 'packagekit-qt6' 'polkit' 'python'
+           'qt6-base' 'qt6-declarative' 'qt6-imageformats' 'qt6-svg' 'raye-style' 'systemd')
+  optdepends=('fuse2: run AppImages that need the older FUSE library'
+              'inter-font: the font of the Store'
+              'raye-settings: the pages of Raye Settings the Store opens'
+              'raye-windows-apps: install and run Windows programs'
+              'raye-windows-ui: list and remove Windows programs')
+
+  DESTDIR="$pkgdir" cmake --install build
+  local _share="$pkgdir/usr/share"
+
+  # Packaged on its own, below.
+  rm "$pkgdir/usr/bin/raye-windows"
+
+  # The parts that need apt or dpkg. The polkit actions are all for the
+  # first helper.
+  rm "$pkgdir"/usr/lib/raye/raye-store-{extra,migrate}
+  rm "$pkgdir/usr/lib/systemd/system/raye-store-migrate.service"
+  rm "$pkgdir/etc/xdg/autostart/raye-store-migration-note.desktop"
+  rm "$_share"/applications/{org.raye.store.install.desktop,mimeapps.list}
+  rm "$_share/raye-store/apt-foreign.json"
+  rm -r "$_share/polkit-1/actions"
+  # The apps whose makers only offer a .deb file lose its address, and the
+  # Store then lists them only if there is another way to install them.
+  sed -i '/^ *"url": ".*\.deb",$/d' "$_share/raye-store/extras.json"
+  # The daily update would report a failure every day for the .deb step.
+  sed -i -e 's/("deb", debs), //' -e 's/("raye", "extra"), //' \
+    "$pkgdir/usr/lib/raye/raye-store-autoupdate"
+
+  # Upstream adds Flathub when it is installed. Arch's flatpak package
+  # already brings it, under the same name.
+  rm "$_share/raye-store/flathub.flatpakrepo"
+
+  # The group of people who may use sudo is called wheel on Arch.
+  sed -i -e 's/isInGroup("sudo")/isInGroup("wheel")/' -e 's/(group sudo)/(group wheel)/' \
+    "$_share/polkit-1/rules.d/51-raye-store.rules"
+
+  # Upstream takes the place of Discover's command. pacman does not let two
+  # packages own one file, so the stand-in is kept out of /usr/bin until Raye
+  # Arch has its own way to switch it in.
+  install -d "$_share/raye-store/wrappers"
+  mv "$pkgdir/usr/bin/plasma-discover" "$_share/raye-store/wrappers/"
+
+  # Upstream's package turns the timers on when it is installed. Links in
+  # /usr/lib do the same here; "systemctl mask" turns one off.
+  install -d "$pkgdir"/usr/lib/systemd/{system,user}/timers.target.wants
+  ln -s ../raye-store-catalog.timer "$pkgdir/usr/lib/systemd/system/timers.target.wants/"
+  ln -s ../raye-store-autoupdate.timer "$pkgdir/usr/lib/systemd/user/timers.target.wants/"
+
+  # Says whose the icons are.
+  install -Dm644 "$pkgbase/debian/copyright" "$_share/licenses/$pkgname/copyright"
+
+  # Stop if an upstream change makes the edits above miss: no .deb file may be
+  # offered or updated, and the group of Arch must be the one named.
+  if grep -q '"url": ".*\.deb"' "$_share/raye-store/extras.json" ||
+     grep -Eq '"(deb|extra)"' "$pkgdir/usr/lib/raye/raye-store-autoupdate" ||
+     grep -q '"sudo"' "$_share/polkit-1/rules.d/51-raye-store.rules"; then
+    return 1
+  fi
+
+  # Nothing may be left in the folder Arch does not use.
+  [[ ! -e $pkgdir/usr/libexec && ! -e $pkgdir/usr/lib/libexec ]]
+}
+
+package_raye-windows-ui() {
+  pkgdesc="Start menu entries, list and removal of installed Windows programs"
+  # Upstream ties this to the Store. The tool uses nothing of it, so Windows
+  # programs get their entries without the Store too.
+  depends=('qt6-base')
+  # osslsigncode, which checks signatures for "raye-windows info", is not in
+  # the Arch repositories. Without it no signature is shown as checked.
+  optdepends=('raye-windows-apps: install, run and remove Windows programs')
+
+  install -Dm755 -t "$pkgdir/usr/bin" build/bin/raye-windows
+}
