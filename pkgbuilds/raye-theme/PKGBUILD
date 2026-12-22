@@ -11,18 +11,24 @@ pkgname=('raye-theme' 'raye-icon-theme' 'raye-cursor-theme' 'raye-sound-theme'
          'raye-sddm-theme' 'raye-plymouth-theme' 'raye-grub-theme'
          'raye-desktop-defaults')
 pkgver=1.0.30.r207.g18a7a98
-pkgrel=8
+pkgrel=9
 arch=('any')
 url="https://github.com/Raye-Linux/theme"
 license=('CC-BY-SA-4.0')
-makedepends=('git')
+makedepends=('git' 'python' 'python-pillow')
 _commit=18a7a9820d635df6eff5ee88123afcc9a1e17e8e
 # Raye's default taskbar layout lives in its patches to Plasma.
 _desktop_commit=a3a712f58428641b28bfc1ceaca801d56d26f815
+# The typeface of the boot screen's wordmark, from Google Fonts.
+_fonts_commit=ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9
 source=("$pkgbase::git+https://github.com/Raye-Linux/theme.git#commit=$_commit"
-        "raye-desktop::git+https://github.com/Raye-Linux/desktop.git#commit=$_desktop_commit")
+        "raye-desktop::git+https://github.com/Raye-Linux/desktop.git#commit=$_desktop_commit"
+        "Poppins-Bold.ttf::https://raw.githubusercontent.com/google/fonts/$_fonts_commit/ofl/poppins/Poppins-Bold.ttf"
+        'arch-wordmark.py')
 sha256sums=('SKIP'
-            'SKIP')
+            'SKIP'
+            '983676516167748b74de6f4771fb384c664fd913acb8b471122ecacf5da5ea6c'
+            '73b2583ffc1314aa7d673860b1014d46d336de3e8f4f09cbc28fbbe00b915d68')
 
 pkgver() {
   cd "$pkgbase"
@@ -136,15 +142,11 @@ package_raye-plymouth-theme() {
   cd "$pkgbase"
   _install_themes usr/share/plymouth/themes plymouth/raye
 
-  # The boot screen is Raye's own. This edition adds its name below the eye.
-  cat >> "$pkgdir/usr/share/plymouth/themes/raye/raye.script" <<'EOT'
-
-# ---- the name of this edition, low on the screen ----
-edition.image = text("Raye Arch", FONT_LARGE, "secondary");
-edition.sprite = Sprite(edition.image);
-edition.sprite.SetPosition(Window.GetX() + (Window.GetWidth() - edition.image.GetWidth()) / 2,
-                           Window.GetY() + Window.GetHeight() * 0.86, 10);
-EOT
+  # This edition's boot screen reads "Raye Arch" where Raye's reads
+  # "Raye Linux": the same typeface (Poppins Bold, SIL Open Font License),
+  # size and colours. Only the pictures of the letters are shipped.
+  python "$srcdir/arch-wordmark.py" \
+    "$pkgdir/usr/share/plymouth/themes/raye" "$srcdir/Poppins-Bold.ttf"
 }
 
 package_raye-grub-theme() {
