@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# The name the system gives itself: Raye Linux, the Arch edition.
+#
+# Arch keeps its own name in /usr/lib/os-release and points /etc/os-release
+# at it, but only when /etc/os-release is missing. Programs read the file in
+# /etc first, so this package puts Raye's there and leaves Arch's alone.
+
+pkgname=raye-release
+pkgver=3.0
+pkgrel=1
+pkgdesc="Names the system Raye Linux, the Arch edition"
+arch=('any')
+url="https://github.com/Raye-Linux/raye-arch"
+license=('GPL-3.0-or-later')
+depends=('raye-theme')
+source=('os-release')
+sha256sums=('dfa29de08d5ae6cee412d78b37a86072454de7be39687904d9913e3a76a3e909')
+
+check() {
+  # Every line is KEY=value, and the logo it names is the one raye-theme ships.
+  ! grep -Evq '^[A-Z_]+=.+$' os-release
+  grep -qx 'LOGO=raye-eye' os-release
+}
+
+package() {
+  install -Dm644 os-release "$pkgdir/etc/os-release"
+}

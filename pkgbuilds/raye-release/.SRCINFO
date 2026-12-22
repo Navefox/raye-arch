@@ -1,0 +1,12 @@
+pkgbase = raye-release
+	pkgdesc = Names the system Raye Linux, the Arch edition
+	pkgver = 3.0
+	pkgrel = 1
+	url = https://github.com/Raye-Linux/raye-arch
+	arch = any
+	license = GPL-3.0-or-later
+	depends = raye-theme
+	source = os-release
+	sha256sums = dfa29de08d5ae6cee412d78b37a86072454de7be39687904d9913e3a76a3e909
+
+pkgname = raye-release

@@ -1,0 +1,14 @@
+NAME="Raye Linux"
+PRETTY_NAME="Raye Linux 3.0 (Arch)"
+ID=raye
+ID_LIKE=arch
+VERSION="3.0 (Arch)"
+VERSION_ID="3.0"
+VARIANT="Arch"
+VARIANT_ID=arch
+BUILD_ID=rolling
+HOME_URL="https://rayelinux.com"
+DOCUMENTATION_URL="https://github.com/Raye-Linux/handbook"
+SUPPORT_URL="https://github.com/Raye-Linux/handbook"
+BUG_REPORT_URL="https://github.com/Raye-Linux/raye-arch/issues"
+LOGO=raye-eye
