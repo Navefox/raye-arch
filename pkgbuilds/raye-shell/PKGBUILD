@@ -11,7 +11,7 @@
 
 pkgname=raye-shell
 pkgver=1.0.30.r207.g18a7a98
-pkgrel=1
+pkgrel=2
 pkgdesc="Raye taskbar, Start menu and quick settings for Plasma"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/theme"
@@ -34,6 +34,15 @@ pkgver() {
 }
 
 prepare() {
+  # Upstream keeps its helper programs in /usr/libexec, which Arch does not
+  # use. Every Raye package installs them in /usr/lib/raye and looks there.
+  grep -rIlZ --exclude-dir=.git '/usr/libexec/raye' raye-theme/shell raye-theme/signin |
+    xargs -0r sed -i 's|/usr/libexec/raye|/usr/lib/raye/raye|g'
+  find raye-theme/shell raye-theme/signin -name CMakeLists.txt -exec sed -i \
+    -e 's|\(PREFIX}/\)libexec|\1lib/raye|g' \
+    -e 's|\(DESTINATION \)libexec|\1lib/raye|g' \
+    -e 's|\(REQUIRES \)libexec|\1lib/raye|g' {} +
+
   # Some translation files define a message twice, which msgfmt refuses:
   # keep the first definition of each.
   local _po
@@ -46,6 +55,7 @@ build() {
   cmake -S raye-theme/shell -B build-shell -G Ninja \
     -DCMAKE_BUILD_TYPE=None \
     -DCMAKE_INSTALL_PREFIX=/usr \
+    -DKDE_INSTALL_LIBEXECDIR=lib/raye \
     -DBUILD_TESTING=OFF \
     -DRAYE_SHELL_SNAP_RELAY=ON
   cmake --build build-shell
@@ -57,4 +67,7 @@ package() {
   # The sign-in module is plain QML: copy the module files, not its tests.
   cd raye-theme/signin/org/raye/signin
   install -Dm644 -t "$pkgdir/usr/lib/qt6/qml/org/raye/signin" qmldir *.qml
+
+  # Nothing may be left in the folder Arch does not use.
+  [[ ! -e $pkgdir/usr/libexec && ! -e $pkgdir/usr/lib/libexec ]]
 }

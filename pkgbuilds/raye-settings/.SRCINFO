@@ -1,7 +1,7 @@
 pkgbase = raye-settings
 	pkgdesc = Raye Settings: the settings app of the Raye desktop
 	pkgver = 2.0.r188.g54a270c
-	pkgrel = 1
+	pkgrel = 2
 	url = https://github.com/Raye-Linux/settings
 	arch = x86_64
 	license = GPL-3.0-or-later
@@ -30,6 +30,7 @@ pkgbase = raye-settings
 	depends = qt6-multimedia
 	depends = raye-style
 	depends = solid
+	optdepends = raye-account: sign in to a Raye account and sync settings
 	source = raye-settings::git+https://github.com/Raye-Linux/settings.git#commit=54a270cc06d217185423a2fba04594ffe387d14c
 	sha256sums = SKIP
 

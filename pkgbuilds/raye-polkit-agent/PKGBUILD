@@ -7,7 +7,7 @@
 
 pkgname=raye-polkit-agent
 pkgver=1.0.30.r207.g18a7a98
-pkgrel=2
+pkgrel=3
 pkgdesc="Raye password prompt for administrator actions"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/theme"
@@ -27,6 +27,17 @@ pkgver() {
   printf '%s.r%s.g%s' "$_version" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 
+prepare() {
+  # Upstream keeps its helper programs in /usr/libexec, which Arch does not
+  # use. Every Raye package installs them in /usr/lib/raye and looks there.
+  grep -rIlZ --exclude-dir=.git '/usr/libexec/raye' raye-theme/session/polkit |
+    xargs -0r sed -i 's|/usr/libexec/raye|/usr/lib/raye/raye|g'
+  find raye-theme/session/polkit -name CMakeLists.txt -exec sed -i \
+    -e 's|\(PREFIX}/\)libexec|\1lib/raye|g' \
+    -e 's|\(DESTINATION \)libexec|\1lib/raye|g' \
+    -e 's|\(REQUIRES \)libexec|\1lib/raye|g' {} +
+}
+
 build() {
   cmake -S raye-theme/session/polkit -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=None \
@@ -37,4 +48,7 @@ build() {
 
 package() {
   DESTDIR="$pkgdir" cmake --install build
+
+  # Nothing may be left in the folder Arch does not use.
+  [[ ! -e $pkgdir/usr/libexec && ! -e $pkgdir/usr/lib/libexec ]]
 }

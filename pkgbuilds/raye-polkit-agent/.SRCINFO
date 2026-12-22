@@ -1,7 +1,7 @@
 pkgbase = raye-polkit-agent
 	pkgdesc = Raye password prompt for administrator actions
 	pkgver = 1.0.30.r207.g18a7a98
-	pkgrel = 2
+	pkgrel = 3
 	url = https://github.com/Raye-Linux/theme
 	arch = x86_64
 	license = GPL-3.0-or-later

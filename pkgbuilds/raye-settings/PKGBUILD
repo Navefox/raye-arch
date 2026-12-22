@@ -3,7 +3,7 @@
 
 pkgname=raye-settings
 pkgver=2.0.r188.g54a270c
-pkgrel=1
+pkgrel=2
 pkgdesc="Raye Settings: the settings app of the Raye desktop"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/settings"
@@ -12,6 +12,7 @@ depends=('bluez-qt' 'flatpak' 'kcmutils' 'kconfig' 'kcoreaddons' 'kdbusaddons' '
          'kirigami' 'knotifications' 'kwindowsystem' 'layer-shell-qt' 'libkscreen'
          'networkmanager-qt' 'packagekit-qt6' 'pulseaudio-qt' 'qt6-base' 'qt6-declarative'
          'qt6-multimedia' 'raye-style' 'solid')
+optdepends=('raye-account: sign in to a Raye account and sync settings')
 makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja')
 _commit=54a270cc06d217185423a2fba04594ffe387d14c
 source=("$pkgname::git+https://github.com/Raye-Linux/settings.git#commit=$_commit")
@@ -20,6 +21,17 @@ sha256sums=('SKIP')
 pkgver() {
   cd "$pkgname"
   printf '%s.r%s.g%s' "$(tr -d '[:space:]' < VERSION)" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  # Upstream keeps its helper programs in /usr/libexec, which Arch does not
+  # use. Every Raye package installs them in /usr/lib/raye and looks there.
+  grep -rIlZ --exclude-dir=.git '/usr/libexec/raye' "$pkgname" |
+    xargs -0r sed -i 's|/usr/libexec/raye|/usr/lib/raye/raye|g'
+  find "$pkgname" -name CMakeLists.txt -exec sed -i \
+    -e 's|\(PREFIX}/\)libexec|\1lib/raye|g' \
+    -e 's|\(DESTINATION \)libexec|\1lib/raye|g' \
+    -e 's|\(REQUIRES \)libexec|\1lib/raye|g' {} +
 }
 
 build() {
@@ -39,4 +51,7 @@ package() {
   # way to switch them in; the stock commands keep working.
   install -d "$pkgdir/usr/share/raye-settings/wrappers"
   mv "$pkgdir/usr/bin/systemsettings" "$pkgdir/usr/bin/kcmshell6" "$pkgdir/usr/share/raye-settings/wrappers/"
+
+  # Nothing may be left in the folder Arch does not use.
+  [[ ! -e $pkgdir/usr/libexec && ! -e $pkgdir/usr/lib/libexec ]]
 }

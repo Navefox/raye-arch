@@ -1,7 +1,7 @@
 pkgbase = raye-shell
 	pkgdesc = Raye taskbar, Start menu and quick settings for Plasma
 	pkgver = 1.0.30.r207.g18a7a98
-	pkgrel = 1
+	pkgrel = 2
 	url = https://github.com/Raye-Linux/theme
 	arch = x86_64
 	license = GPL-3.0-or-later
