@@ -1,0 +1,280 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# Raye's layer for Windows programs: the signed Wine release from WineHQ
+# with the patches of the Raye wine repository, in /opt/raye-wine so it
+# never meets the wine package. It runs 32-bit programs without any 32-bit
+# system library, so nothing here needs multilib.
+#
+# Wine and DXVK are built from source. VKD3D-Proton, DXVK-NVAPI, Wine Mono
+# and Wine Gecko are the release files of their projects, the same ones
+# upstream ships.
+#
+# Upstream cuts this into six packages because its mirrors refuse files over
+# 100 MB; here it is one. Left out: raye-wine-compat, an empty package that
+# provides the name "wine". On Arch that name promises /usr/bin/wine, which
+# this package does not have.
+
+pkgname=raye-wine
+pkgver=11.22.1.raye7.r40.g7d84646
+pkgrel=1
+pkgdesc="Raye's layer for Windows programs, kept apart in /opt/raye-wine"
+arch=('x86_64')
+url="https://github.com/Raye-Linux/wine"
+# Wine, its patches and VKD3D-Proton are LGPL, Raye's own tools GPL. DXVK is
+# Zlib with MIT parts, DXVK-NVAPI is MIT, Gecko is MPL and Mono is a mix.
+license=('LGPL-2.1-or-later AND GPL-3.0-or-later AND Zlib AND MIT AND MPL-2.0 AND GPL-2.0-or-later AND MS-PL')
+# Wine opens many of these while it runs instead of linking to them. The
+# GStreamer plugins play the media of Windows programs, and pipewire-jack is
+# what Raye's ASIO driver talks to.
+depends=('alsa-lib' 'dbus' 'ffmpeg' 'fontconfig' 'freetype2' 'glib2' 'glibc'
+         'gnutls' 'gst-libav' 'gst-plugins-base' 'gst-plugins-base-libs'
+         'gst-plugins-good' 'gst-plugins-ugly' 'gstreamer' 'kdialog' 'krb5'
+         'libcups' 'libgcc' 'libglvnd' 'libgphoto2' 'libpcap' 'libpipewire'
+         'libpulse' 'libusb' 'libva' 'libx11' 'libxcomposite' 'libxcursor'
+         'libxext' 'libxfixes' 'libxi' 'libxinerama' 'libxkbcommon'
+         'libxrandr' 'libxrender' 'libxxf86vm' 'ocl-icd' 'pcsclite'
+         'pipewire-jack' 'python' 'sane' 'systemd-libs' 'ttf-liberation'
+         'v4l-utils' 'vulkan-icd-loader' 'wayland')
+makedepends=('git' 'glslang' 'meson' 'mingw-w64-gcc' 'ninja' 'opencl-headers'
+             'plasma-wayland-protocols' 'sdl2-compat' 'vulkan-headers' 'xz'
+             'zstd')
+optdepends=('gst-plugins-bad: H.264 video in Windows programs'
+            'noto-fonts-cjk: Chinese, Japanese and Korean text'
+            'ntsync-autoload: faster games, when raye-tuning is not installed'
+            'pipewire-pulse: sound through PipeWire'
+            'raye-tuning: faster games, it loads the ntsync driver'
+            'raye-windows-apps: open Windows programs with a double click'
+            'sdl2-compat: game controllers'
+            'ttf-caladea: stands in for Cambria'
+            'ttf-carlito: stands in for Calibri'
+            'ttf-cascadia-code: stands in for Consolas'
+            'vulkan-driver: Direct3D on Vulkan'
+            'xdg-desktop-portal-kde: the picker for programs that record the screen')
+# The Windows side does not take link-time optimization, and makepkg's strip
+# for Windows files would wipe the mark Wine knows its own DLLs by.
+options=('!lto' '!debug' '!pestrip')
+_commit=7d84646e2be09d81f66d263f6665765b3c539d53
+_wine=11.22
+_dxvk=3.1.1
+_vkd3d=3.1
+_nvapi=0.9.3
+_mono=11.3.0
+_gecko=2.47.4
+# The five repositories after DXVK are its submodules, at the commits DXVK
+# itself names.
+source=("$pkgname::git+https://github.com/Raye-Linux/wine.git#commit=$_commit"
+        "https://dl.winehq.org/wine/source/11.x/wine-$_wine.tar.xz"{,.sign}
+        "dxvk-$_dxvk::git+https://github.com/doitsujin/dxvk.git#commit=b1a1c99ab52b687cf950d62c88bc2fa316b41663"
+        "mingw-directx-headers::git+https://github.com/Joshua-Ashton/mingw-directx-headers.git#commit=9df86f2341616ef1888ae59919feaa6d4fad693d"
+        "vulkan-headers::git+https://github.com/KhronosGroup/Vulkan-Headers.git#commit=8864cdc896bbc2a9b6eb36b3218fc9ef57908d77"
+        "spirv-headers::git+https://github.com/KhronosGroup/SPIRV-Headers.git#commit=04f10f650d514df88b76d25e83db360142c7b174"
+        "dxbc-spirv::git+https://github.com/doitsujin/dxbc-spirv.git#commit=bf14419e5fa7eacb817b7b632f03cb61d61bbad7"
+        "libdisplay-info::git+https://github.com/doitsujin/libdisplay-info.git#commit=275e6459c7ab1ddd4b125f28d0440716e4888078"
+        "https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v$_vkd3d/vkd3d-proton-$_vkd3d.tar.zst"
+        "https://github.com/jp7677/dxvk-nvapi/releases/download/v$_nvapi/dxvk-nvapi-v$_nvapi.tar.gz"
+        "https://dl.winehq.org/wine/wine-mono/$_mono/wine-mono-$_mono-x86.tar.xz"
+        "https://dl.winehq.org/wine/wine-gecko/$_gecko/wine-gecko-$_gecko-x86.tar.xz"
+        "https://dl.winehq.org/wine/wine-gecko/$_gecko/wine-gecko-$_gecko-x86_64.tar.xz")
+# Upstream's own script checks and unpacks these.
+noextract=("vkd3d-proton-$_vkd3d.tar.zst"
+           "dxvk-nvapi-v$_nvapi.tar.gz"
+           "wine-mono-$_mono-x86.tar.xz"
+           "wine-gecko-$_gecko-x86.tar.xz"
+           "wine-gecko-$_gecko-x86_64.tar.xz")
+# Alexandre Julliard, who signs the Wine releases.
+validpgpkeys=('DA23579A74D4AD9AF9D3F945CEFAC8EAAF17519D')
+sha256sums=('SKIP'
+            'f172e9c1be73e862057deae1f0e03ce95919986c5df8a18e1c0829c34863c9ee'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'b85ea8219b71093a3924913dd7aae6172333dc0c069983ed510816d67f02120b'
+            '284033c38e463ba31d40466d650d0c411df6f64bbf8ed3d19c9ca0cadf31dfd3'
+            '54a1b0111c3fe4b785eae688af94d27e64995707ad648b6fee8000381b80d298'
+            '2cfc8d5c948602e21eff8a78613e1826f2d033df9672cace87fed56e8310afb6'
+            'fd88fc7e537d058d7a8abf0c1ebc90c574892a466de86706a26d254710a82814')
+
+pkgver() {
+  cd "$pkgname"
+  local _version
+  _version=$(sed -n '1s/^raye-wine (\(.*\)) .*$/\1/p' debian/changelog)
+  printf '%s.r%s.g%s' "${_version//[-~]/.}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+# Upstream's script for the files Raye ships next to Wine. It looks for them
+# where makepkg puts the sources.
+_third_party() {
+  CACHE="$srcdir" sh "$srcdir/$pkgname/tools/fetch-third-party.sh" "$@"
+}
+
+# Take a submodule from a source above, so nothing is downloaded here.
+_submodule() {
+  git -C "$1" config "submodule.$2.url" "$srcdir/$3"
+  git -C "$1" -c protocol.file.allow=always submodule update --init "$2"
+}
+
+# Apply patches in the order given. git apply takes the pictures in them and
+# never applies a hunk away from its context.
+_apply() {
+  local _tree="$1" _patch
+  shift
+  for _patch in "$@"; do
+    echo "  ${_patch#"$srcdir/$pkgname/patches/"}"
+    # The ceiling keeps git from taking a repository above for the tree.
+    GIT_CEILING_DIRECTORIES="$srcdir" git -C "$_tree" apply --whitespace=nowarn "$_patch"
+  done
+}
+
+prepare() {
+  local _raye="$srcdir/$pkgname"
+
+  _submodule "dxvk-$_dxvk" include/native/directx mingw-directx-headers
+  _submodule "dxvk-$_dxvk" include/vulkan vulkan-headers
+  _submodule "dxvk-$_dxvk" include/spirv spirv-headers
+  _submodule "dxvk-$_dxvk" subprojects/dxbc-spirv dxbc-spirv
+  _submodule "dxvk-$_dxvk" subprojects/libdisplay-info libdisplay-info
+  _submodule "dxvk-$_dxvk/subprojects/dxbc-spirv" submodules/spirv_headers spirv-headers
+
+  # The versions above have to be the ones upstream pins, and Wine only
+  # accepts the Mono and Gecko it was made for.
+  grep -qx "version=$_wine" "$_raye/UPSTREAM"
+  _third_party --check
+  grep -qF "#define MONO_VERSION \"$_mono\"" "wine-$_wine/dlls/appwiz.cpl/addons.c"
+  grep -qF "#define GECKO_VERSION \"$_gecko\"" "wine-$_wine/dlls/appwiz.cpl/addons.c"
+
+  # Raye's three series on Wine, then its patches on a copy of DXVK, both in
+  # the order of upstream's build.sh.
+  rm -rf dxvk-raye
+  cp -a "dxvk-$_dxvk" dxvk-raye
+  local _folder _list
+  for _folder in base audio capture; do
+    mapfile -t _list < <(sed -e '/^#/d' -e '/^[[:space:]]*$/d' -e "s|^|$_raye/patches/$_folder/|" \
+      "$_raye/patches/$_folder/series")
+    _apply "wine-$_wine" "${_list[@]}"
+  done
+  for _folder in base audio capture; do
+    mapfile -t _list < <(find "$_raye/patches/$_folder/dxvk" -name '*.patch' 2>/dev/null | sort)
+    _apply dxvk-raye "${_list[@]}"
+  done
+
+  # Upstream keeps its helpers in /usr/libexec, which Arch does not use.
+  sed -i 's|/usr/libexec/raye-synth|/usr/lib/raye/raye-synth|' \
+    "wine-$_wine/dlls/winealsa.drv/alsamidi.c"
+  grep -qF '"/usr/lib/raye/raye-synth"' "wine-$_wine/dlls/winealsa.drv/alsamidi.c"
+
+  # Upstream's check that no window or device still shows the name Wine. It
+  # works on the tree it lies in.
+  install -m755 "$_raye/tools/check-names.sh" "wine-$_wine/tools/"
+  "wine-$_wine/tools/check-names.sh"
+}
+
+build() {
+  # Wine picks its own flags, as upstream builds it: Arch's hardening flags
+  # are for normal Linux programs, and mingw does not know all of them.
+  unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
+
+  mkdir -p build
+  cd build
+  "../wine-$_wine/configure" \
+    --prefix=/opt/raye-wine \
+    --enable-archs=i386,x86_64 \
+    --disable-tests \
+    --with-{mingw,pulse,alsa,vulkan,wayland,x,gstreamer,ffmpeg,va,sdl,udev,usb} \
+    --with-{cups,dbus,gnutls,krb5,gssapi,v4l2,pcsclite} \
+    --without-{oss,capi,netapi,coreaudio,hwloc}
+  # configure leaves ntsync out without a word when its header is missing,
+  # and every game would then wait the slow way.
+  grep -q '^#define HAVE_LINUX_NTSYNC_H 1' include/config.h
+  make
+
+  cd "$srcdir"
+  gcc -O2 -Wall -o build/raye-wine-gpu "$pkgname/tools/raye-wine-gpu.c" -ldl
+  make -C "$pkgname/capture"
+
+  local _bits
+  for _bits in 64 32; do
+    rm -rf "build-dxvk$_bits"
+    meson setup --cross-file "dxvk-raye/build-win$_bits.txt" --buildtype release \
+      --prefix=/ --strip "build-dxvk$_bits" dxvk-raye
+    meson compile -C "build-dxvk$_bits"
+  done
+}
+
+check() {
+  make -C "$pkgname/capture" check
+
+  # test_split and test_packaging are about the .deb files and need dpkg.
+  local _test
+  for _test in "$pkgname"/tests/test_*.py; do
+    case ${_test##*/} in
+      test_split.py | test_packaging.py) continue ;;
+    esac
+    echo "  ${_test##*/}"
+    python -I -B -m unittest discover -q -s "$pkgname/tests" -p "${_test##*/}"
+  done
+}
+
+package() {
+  local _raye="$srcdir/$pkgname"
+  local _opt="$pkgdir/opt/raye-wine"
+  local _share="$pkgdir/usr/share"
+
+  # -s: Wine's own install strips the Windows side and marks it builtin again.
+  make -C build install DESTDIR="$pkgdir" INSTALL_PROGRAM_FLAGS=-s
+
+  # Direct3D on Vulkan, then the other files every Windows space gets. The
+  # archives carry the user numbers of whoever made them.
+  local _dll
+  for _dll in d3d8/d3d8 d3d9/d3d9 d3d10/d3d10core d3d11/d3d11 dxgi/dxgi; do
+    install -Dm644 -t "$_opt/share/wine/raye/x86_64-windows" "build-dxvk64/src/$_dll.dll"
+    install -Dm644 -t "$_opt/share/wine/raye/i386-windows" "build-dxvk32/src/$_dll.dll"
+  done
+  TAR_OPTIONS='--no-same-owner --no-same-permissions' _third_party --unpack "$_opt"
+
+  # What Wine and the launcher call: the graphics card check, the file dialog
+  # and the screen capture.
+  install -Dm755 -t "$_opt/bin" build/raye-wine-gpu \
+    "$_raye/release/windows/raye-file-dialog" "$_raye/capture/raye-capture-probe"
+  install -Dm755 -t "$pkgdir/usr/lib" "$_raye/capture/libraye-capture.so.1"
+  # KWin only gives the window list to the program this desktop file names.
+  install -Dm755 -t "$pkgdir/usr/lib/raye" "$_raye/capture/raye-window-share"
+  install -Dm644 -t "$_share/applications" "$_raye/capture/tools/raye-window-share.desktop" \
+    "$_raye/release/windows/org.raye.windows.package.desktop"
+  install -Dm644 -t "$_share/pipewire/pipewire.conf.d" "$_raye/release/pipewire/50-raye-rates.conf"
+
+  # What Raye knows about Windows programs, and the tools that read it. A
+  # later answer can be dropped into /var/lib without a new package.
+  install -Dm755 -t "$pkgdir/usr/bin" "$_raye"/release/windows/raye-windows-{titles,package,inspect}
+  install -Dm644 -t "$_share/raye/windows-titles" "$_raye"/release/windows/titles/*.titles
+  install -d "$pkgdir/var/lib/raye/windows-titles"
+
+  # raye-windows-apps ships the profiles that upstream lists in REPLACES.
+  local _profile
+  for _profile in "$_raye"/release/windows/profiles/*.profile; do
+    if ! grep -q "^profiles/${_profile##*/}[[:space:]]" "$_raye/release/windows/REPLACES"; then
+      install -Dm644 -t "$_share/raye/windows-profiles" "$_profile"
+    fi
+  done
+
+  # MS Sans Serif is a bitmap font that cannot be smoothed. Without it the
+  # name goes to Tahoma, its outline twin.
+  rm -f "$_opt"/share/wine/fonts/{sserif,ssee,ssef}*.fon
+
+  # Manuals, headers, import libraries and build tools are of no use on a
+  # desktop.
+  rm -rf "$_opt"/share/man "$_opt"/include
+  find "$_opt/lib/wine" -name '*.a' -delete
+  rm -f "$_opt"/bin/{function_grep.pl,widl,winebuild,winedump,winegcc,winecpp,wineg++,winemaker,wmc,wrc}
+
+  local _licenses="$_share/licenses/$pkgname"
+  install -Dm644 -t "$_licenses" "$_raye/LICENSE"
+  install -Dm644 dxvk-raye/LICENSE "$_licenses/dxvk"
+  install -Dm644 dxvk-raye/subprojects/dxbc-spirv/LICENSE "$_licenses/dxbc-spirv"
+  install -Dm644 dxvk-raye/subprojects/libdisplay-info/LICENSE "$_licenses/libdisplay-info"
+  ln -s /opt/raye-wine/share/wine/raye/licenses/dxvk-nvapi "$_licenses/dxvk-nvapi"
+}
