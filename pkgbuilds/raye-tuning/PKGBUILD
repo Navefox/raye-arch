@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# Raye's performance tuning, built from the raye-base tree of the upstream
+# iso repository: memory, disk and network settings, quiet background jobs,
+# Game Mode, and the power settings of laptops.
+#
+# Left out: the AMD pointer workaround (it reads the kernel version from
+# dpkg), and the helpers whose sign-in entries live in other parts of
+# raye-base (raye-start-if-needed, raye-display-sanity).
+
+pkgname=raye-tuning
+pkgver=1.0.47.r284.g39fb37e
+pkgrel=1
+pkgdesc="Raye performance tuning: memory, disks, network, games and power"
+arch=('any')
+url="https://github.com/Raye-Linux/iso"
+license=('GPL-3.0-or-later')
+# powerprofilesctl is a Python program that needs python-gobject.
+depends=('bash' 'coreutils' 'findutils' 'gamemode' 'gawk' 'grep' 'iw' 'kmod'
+         'polkit' 'power-profiles-daemon' 'procps-ng' 'python'
+         'python-gobject' 'sed' 'systemd' 'zram-generator')
+makedepends=('git')
+optdepends=('gamescope: play at a low resolution stretched to the screen (raye-stretch)'
+            'linux-raye: the kernel with BBRv3 and the ADIOS disk scheduler'
+            'scx-scheds: the optional game scheduler'
+            'scx-tools: switch schedulers with raye-scx-mode')
+backup=('etc/gamemode.ini' 'etc/scx_loader/config.toml')
+_commit=39fb37e65f4d381a8421eb456e2c4bd427ea1afa
+source=("raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=$_commit"
+        'raye-zswap.conf')
+sha256sums=('SKIP'
+            '1a09776ff040d10abc9cbdeedf140096ef095cd83266dd38808fada02f677b91')
+
+pkgver() {
+  cd raye-iso
+  local _version
+  _version=$(sed -n '1s/^raye-base (\(.*\)) .*$/\1/p' packages/raye-base/debian/changelog)
+  printf '%s.r%s.g%s' "$_version" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+check() {
+  cd raye-iso/packages/raye-base
+  # The build machine's kernel says nothing about the one this will run on.
+  PROC_SYS=/nonexistent sh tests/test_tuning.sh
+  local _test
+  for _test in tuning/tests/test-{laptop-wake,raye-bbr3,raye-vm-cursor,raye-vmwgfx,serial-access}.sh \
+               gaming/tests/test-game-mode.sh; do
+    sh "release/$_test"
+  done
+  python -B -m unittest discover -s release/power/tests
+}
+
+package() {
+  local _system="$pkgdir/usr/lib/systemd/system"
+  local _user="$pkgdir/usr/lib/systemd/user"
+  cd raye-iso/packages/raye-base/release
+
+  # Memory, network and log settings.
+  install -Dm644 tuning/50-raye.conf "$pkgdir/usr/lib/systemd/zram-generator.conf.d/50-raye.conf"
+  install -Dm644 tuning/90-raye.conf "$pkgdir/usr/lib/sysctl.d/90-raye.conf"
+  install -Dm644 tuning/journald.conf "$pkgdir/usr/lib/systemd/journald.conf.d/50-raye.conf"
+  install -Dm644 -t "$pkgdir/usr/lib/tmpfiles.d" tuning/raye-mglru.conf "$srcdir/raye-zswap.conf"
+  install -Dm644 -t "$_system" tuning/raye-bbr3.service
+  # The rest, vm.max_map_count included, comes from Arch's filesystem package.
+  sed -i "s|Ubuntu's own files (55-\*\.conf) set|Arch's own files set|" \
+    "$pkgdir/usr/lib/sysctl.d/90-raye.conf"
+
+  # Disks and devices.
+  install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" tuning/*.rules power/*.rules
+  # This one is a polkit rule with the same file ending.
+  rm "$pkgdir/usr/lib/udev/rules.d/50-raye-ac-epp.rules"
+  install -Dm644 -t "$pkgdir/usr/lib/modprobe.d" tuning/00-raye-hda-power.conf tuning/raye-vmwgfx.conf
+  install -Dm644 -t "$pkgdir/usr/lib/modules-load.d" tuning/raye-ntsync.conf
+
+  # The desktop session: no monitor probing that freezes it, and a pointer
+  # that shows in a virtual machine.
+  install -Dm644 -t "$pkgdir/usr/lib/environment.d" tuning/60-raye-powerdevil.conf
+  install -Dm755 tuning/raye-vm-cursor \
+    "$pkgdir/usr/lib/systemd/user-environment-generators/90-raye-vm-cursor"
+
+  # Background jobs run only when the processor and the disk are idle.
+  local _dir
+  for _dir in tuning/background/*.d; do
+    install -Dm644 -t "$_system/${_dir##*/}" "$_dir"/*.conf
+  done
+  for _dir in tuning/user/{kde-baloo,speech-dispatcher}.service.d; do
+    install -Dm644 -t "$_user/${_dir##*/}" "$_dir"/*.conf
+  done
+
+  # Game Mode.
+  install -Dm644 gaming/gamemode.ini "$pkgdir/etc/gamemode.ini"
+  install -Dm644 gaming/scx_loader.toml "$pkgdir/etc/scx_loader/config.toml"
+  install -Dm755 -t "$pkgdir/usr/bin" gaming/raye-scx-mode gaming/raye-stretch
+  install -Dm755 -t "$pkgdir/usr/lib/raye" gaming/raye-game-{start,end,hold,watch}
+  install -Dm644 -t "$pkgdir/usr/lib/raye/gaming" gaming/game-mode.sh
+  install -Dm644 -t "$_system" gaming/raye-game-scheduler.service
+  install -Dm644 -t "$_user" gaming/raye-game-{mode,watch}.service
+
+  # Power.
+  install -Dm755 -t "$pkgdir/usr/lib/raye" power/raye-power-tune power/raye-energy-saver
+  install -Dm644 -t "$_system" power/raye-power-tune.service power/raye-ac-epp.service
+  install -Dm644 -t "$_user" power/raye-ac-epp-login.service power/raye-energy-saver.service
+
+  install -Dm644 -t "$pkgdir/usr/share/polkit-1/rules.d" \
+    gaming/50-raye-game-scheduler.rules power/50-raye-ac-epp.rules
+
+  # Upstream keeps its helpers in /usr/libexec, which Arch does not use, and
+  # names some programs by their /sbin and /bin paths.
+  sed -i -e 's|/usr/libexec/|/usr/lib/raye/|g' \
+         -e 's|=/usr/sbin/|=/usr/bin/|' \
+         -e 's|=/bin/|=/usr/bin/|' \
+    "$_system"/raye-*.service "$_user"/raye-*.service
+  sed -i 's|/sbin/modprobe|/usr/bin/modprobe|' "$pkgdir/usr/lib/modprobe.d/raye-vmwgfx.conf"
+
+  # Upstream's package turns these on when it is installed. Links in /usr/lib
+  # do the same here; "systemctl mask" turns one off.
+  install -d "$_system"/{sysinit,multi-user,graphical}.target.wants \
+    "$_user/graphical-session.target.wants"
+  ln -s ../raye-bbr3.service "$_system/sysinit.target.wants/"
+  ln -s ../raye-power-tune.service "$_system/multi-user.target.wants/"
+  ln -s ../raye-ac-epp.service "$_system/graphical.target.wants/"
+  ln -s ../raye-{ac-epp-login,energy-saver,game-watch}.service \
+    "$_user/graphical-session.target.wants/"
+
+  install -Dm644 ../../../LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
