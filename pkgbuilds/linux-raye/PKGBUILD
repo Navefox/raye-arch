@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# The Raye kernel for Arch: the signed Linux release from kernel.org, Raye's
+# patch series and configuration fragments from the Raye kernel repository,
+# on top of the configuration of Arch's own kernel of the same version.
+# This one runs on every x86-64 PC (Raye's "generic" target).
+
+pkgbase=linux-raye
+pkgname=('linux-raye' 'linux-raye-headers')
+pkgver=7.3.8
+pkgrel=1
+pkgdesc="The Raye kernel"
+arch=('x86_64')
+url="https://github.com/Raye-Linux/kernel"
+license=('GPL-2.0-only')
+makedepends=('bc' 'clang' 'cpio' 'gettext' 'git' 'libelf' 'lld' 'llvm'
+             'pahole' 'perl' 'python' 'tar' 'xz' 'zstd')
+options=('!strip' '!debug' '!lto')
+_commit=bb5be9f6aa2d13dd7ec3562830189cdbd47ab10e
+_archtag=7.3.8.arch1-1
+source=("https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$pkgver.tar.xz"
+        "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$pkgver.tar.sign"
+        "raye-kernel::git+https://github.com/Raye-Linux/kernel.git#commit=$_commit"
+        "config-arch-$_archtag::https://gitlab.archlinux.org/archlinux/packaging/packages/linux/-/raw/$_archtag/config.x86_64"
+        'arch.config')
+# Greg Kroah-Hartman, who signs the stable releases.
+validpgpkeys=('647F28654894E3BD457199BE38DBBDC86092693E')
+sha256sums=('92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec'
+            'SKIP'
+            'SKIP'
+            '8cd138e323903cbed284b44296e2c25905dc99eed8ecc85bf56fd5664e93b8fd'
+            'f8a5c7912c56e65352fa0214578c58f27a681ca3570e3a1c03283b55c1c7e66a')
+
+# Every make runs with Clang and the LLVM tools: Raye's kernel is built
+# with ThinLTO, which GCC cannot do.
+_make() {
+  make LLVM=1 KBUILD_BUILD_HOST=raye KBUILD_BUILD_USER="$pkgbase" "$@"
+}
+
+prepare() {
+  local _raye="$srcdir/raye-kernel"
+  cd "linux-$pkgver"
+
+  # Raye's series, in its order. No fuzz: a hunk goes where its context
+  # says or the build stops.
+  local _patch
+  while IFS= read -r _patch; do
+    echo "  ${_patch##*/}"
+    patch -p1 --fuzz=0 --forward --batch -i "$_raye/upstream/$_patch"
+  done < "$_raye/upstream/series"
+  "$_raye/tools/cve-check" .
+
+  # The crash screen pictures, one pair for each language.
+  local _lang _asset
+  for _lang in en fr es de pt it; do
+    _asset="$_raye/assets/raye-crash"
+    [[ $_lang == en ]] || _asset+="-$_lang"
+    if [[ $_lang == en ]]; then
+      cp "$_asset.pbm" drivers/video/logo/logo_raye_crash_mono.pbm
+    else
+      cp "$_asset.pbm" "drivers/video/logo/logo_raye_${_lang}_mono.pbm"
+    fi
+    cp "$_asset-small.pbm" "drivers/video/logo/logo_raye_${_lang}_small_mono.pbm"
+  done
+
+  # uname -r is <version>-<pkgrel>-raye.
+  echo "-$pkgrel" > localversion.10-pkgrel
+  echo "-raye" > localversion.20-pkgname
+
+  # Arch's configuration, then Raye's fragments as Raye's build merges
+  # them, then the settings of this edition.
+  cp "$srcdir/config-arch-$_archtag" .config
+  local _fragments=("$_raye/config/raye.config" "$_raye/upstream/sauce.config"
+                    "$_raye/upstream/raye.config" "$_raye/upstream/generic.config"
+                    "$srcdir/arch.config")
+  scripts/kconfig/merge_config.sh -m .config "${_fragments[@]}"
+  scripts/config --set-str LOGO_LINUX_MONO_FILE drivers/video/logo/logo_raye_crash_mono.pbm
+  _make olddefconfig
+
+  # olddefconfig drops an option whose dependencies are missing without a
+  # word: check that every option the fragments set is in the result.
+  local _line _name _lost=()
+  declare -A _want=()
+  while IFS= read -r _line; do
+    case $_line in
+      CONFIG_*=*) _want[${_line%%=*}]=$_line ;;
+      '# CONFIG_'*' is not set') _name=${_line#\# }; _want[${_name%% *}]=$_line ;;
+    esac
+  done < <(cat "${_fragments[@]}")
+  for _name in "${!_want[@]}"; do
+    _line=${_want[$_name]}
+    case $_line in
+      CONFIG_*=\"\") grep -qxF -- "$_line" .config || ! grep -q "^$_name=" .config || _lost+=("$_line") ;;
+      CONFIG_*=*) grep -qxF -- "$_line" .config || _lost+=("$_line") ;;
+      *) ! grep -q "^$_name=" .config || _lost+=("$_line") ;;
+    esac
+  done
+  if (( ${#_lost[@]} )); then
+    printf 'the configuration did not take: %s\n' "${_lost[@]}" >&2
+    return 1
+  fi
+  "$_raye/tools/eac-v2-check" .config
+  "$_raye/tools/x86-64-baseline-check" .config
+
+  _make -s kernelrelease > version
+  echo "Prepared $pkgbase $(<version)"
+}
+
+build() {
+  cd "linux-$pkgver"
+  _make all
+}
+
+package_linux-raye() {
+  pkgdesc="The Raye kernel and its modules"
+  depends=('coreutils' 'initramfs' 'kmod')
+  optdepends=('linux-firmware: firmware for most hardware'
+              'wireless-regdb: the radio rules of each country')
+  provides=('KSMBD-MODULE' 'NTSYNC-MODULE' 'VIRTUALBOX-GUEST-MODULES'
+            'WIREGUARD-MODULE')
+  cd "linux-$pkgver"
+  local _release _modules
+  _release=$(<version)
+  _modules="$pkgdir/usr/lib/modules/$_release"
+
+  # mkinitcpio and kernel-install look for the image and the package name here.
+  install -Dm644 "$(_make -s image_name)" "$_modules/vmlinuz"
+  echo "$pkgbase" | install -Dm644 /dev/stdin "$_modules/pkgbase"
+
+  ZSTD_CLEVEL=19 _make INSTALL_MOD_PATH="$pkgdir/usr" INSTALL_MOD_STRIP=1 \
+    DEPMOD=/doesnt/exist modules_install
+  rm -f "$_modules/build"
+}
+
+package_linux-raye-headers() {
+  pkgdesc="Headers and scripts to build modules for the Raye kernel"
+  depends=('pahole')
+  cd "linux-$pkgver"
+  local _release _build
+  _release=$(<version)
+  _build="$pkgdir/usr/lib/modules/$_release/build"
+
+  # The kernel's own list of what an out-of-tree module build needs; the
+  # Raye series adds .config to it.
+  _make -s run-command KBUILD_RUN_COMMAND="\$(srctree)/scripts/package/install-extmod-build $_build"
+  install -Dm644 -t "$_build" System.map vmlinux version localversion.*
+
+  install -d "$pkgdir/usr/src"
+  ln -sr "$_build" "$pkgdir/usr/src/$pkgbase"
+}
