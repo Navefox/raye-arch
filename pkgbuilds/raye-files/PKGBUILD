@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# Raye Explorer, the file manager of the Raye desktop: a fork of KDE's
+# Dolphin 25.12.3, called Files in the menus.
+#
+# It takes the place of the dolphin package. Upstream keeps Dolphin's command,
+# desktop file, D-Bus name, settings and plugin folders on purpose, so that
+# folders, Meta+E, "Show in folder" and Dolphin's plugins go on working, and
+# its own package replaces Dolphin's in the same way.
+#
+# It uses private parts of Qt, as Dolphin does: rebuild it when Qt gets a new
+# minor version.
+
+pkgname=raye-files
+pkgver=25.12.3.raye22.r43.gec7740a
+pkgrel=1
+pkgdesc="Raye Explorer: the file manager of the Raye desktop"
+arch=('x86_64')
+url="https://github.com/Raye-Linux/files"
+license=('GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.0-only AND BSD-2-Clause AND (GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL) AND (LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL) AND (LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL)')
+# kio-extras does the searches in folders that are not indexed, kirigami and
+# purpose are QML modules of the pages, and polkit starts the helper that
+# connects network drives.
+depends=('baloo' 'baloo-widgets' 'kbookmarks' 'kcmutils' 'kcodecs' 'kcolorscheme' 'kcompletion'
+         'kconfig' 'kconfigwidgets' 'kcoreaddons' 'kcrash' 'kdbusaddons' 'kfilemetadata'
+         'kguiaddons' 'ki18n' 'kiconthemes' 'kio' 'kio-extras' 'kirigami' 'kjobwidgets'
+         'knewstuff' 'knotifications' 'kparts' 'kservice' 'ktextwidgets' 'kuserfeedback'
+         'kwallet' 'kwidgetsaddons' 'kwindowsystem' 'kxmlgui' 'packagekit-qt6' 'polkit'
+         'purpose' 'qt6-base' 'qt6-declarative' 'qt6-multimedia' 'raye-archive' 'solid')
+makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja')
+# The picture tests count colours, so they need a real font and icons.
+checkdepends=('breeze-icons' 'desktop-file-utils' 'glibc-locales' 'inter-font' 'python')
+optdepends=('cifs-utils: connect network drives'
+            'dolphin-plugins: Git and other version control in the file list'
+            'ffmpegthumbs: thumbnails of videos'
+            'kdegraphics-thumbnailers: thumbnails of PDF files and camera photos'
+            'kdenetwork-filesharing: share folders on the network'
+            'kimageformats: thumbnails of more picture formats'
+            'kio-admin: open folders as administrator'
+            'konsole: the terminal panel'
+            'okular: PDF files in the preview pane'
+            'python: bring over the toolbar of an older Dolphin'
+            'qt6-imageformats: thumbnails of WebP and TIFF pictures'
+            'raye-settings: the pages of Raye Settings that Files opens'
+            'raye-store: look for an app that opens a file')
+provides=("dolphin=${pkgver%%.raye*}")
+conflicts=('dolphin')
+backup=('etc/xdg/dolphinrc'
+        'etc/xdg/kded_device_automounterrc'
+        'etc/xdg/xdg-desktop-portal/portals.conf')
+_commit=ec7740aaa74386ebbf99dd43b2012f538963292b
+source=("$pkgname::git+https://github.com/Raye-Linux/files.git#commit=$_commit"
+        'DolphinVcsConfig.cmake')
+sha256sums=('SKIP'
+            '26c7f8d292a36d5e05fb7396165114b1af8d658b8737d6894a95bb5cf9ed9900')
+
+pkgver() {
+  cd "$pkgname"
+  local _version
+  _version=$(sed -n '1s/^[^ ]* (\(.*\)) .*$/\1/p' debian/changelog)
+  printf '%s.r%s.g%s' "${_version//[-+~]/.}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  # Upstream keeps its helper programs in /usr/libexec, which Arch does not
+  # use. Every Raye package installs them in /usr/lib/raye and looks there.
+  grep -rIlZ --exclude-dir=.git '/usr/libexec/raye' "$pkgname" |
+    xargs -0r sed -i 's|/usr/libexec/raye|/usr/lib/raye/raye|g'
+  find "$pkgname" -name CMakeLists.txt -exec sed -i \
+    -e 's|\(PREFIX}/\)libexec|\1lib/raye|g' {} +
+
+  # The Russian translation writes some backslashes once instead of twice,
+  # which msgfmt on Arch refuses.
+  sed -i -e '/^msgstr/s|\\\\server\\share|\\\\\\\\server\\\\share|' \
+    -e '/^msgstr/s|ДОМЕН\\имя|ДОМЕН\\\\имя|' "$pkgname/po/ru/raye-files.po"
+
+  # One test wants the version control library to come from the system. Here
+  # it is built with the rest, see DolphinVcsConfig.cmake.
+  sed -i '/^void RayeSmokeTest::versionControlLibraryIsTheSystemOne/,/^}/{/RAYE_FILES_BINARY_DIR/d}' \
+    "$pkgname/tests/raye/test_smoke.cpp"
+}
+
+build() {
+  # Raye has its own handbook, so upstream leaves KDE's out.
+  cmake -S "$pkgname" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=ON \
+    -DDolphinVcs_DIR="$srcdir" \
+    -DBUILD_TESTING=ON
+  cmake --build build
+}
+
+check() {
+  # Only Raye's own tests: Dolphin's need a display and a session bus.
+  RAYE_TESTS_STRICT=1 ctest --test-dir build --output-on-failure --no-tests=error -L raye
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+
+  # Whose the code is, and the KDE licences Arch has no copy of.
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" \
+    "$pkgname/debian/copyright" "$pkgname"/LICENSES/LicenseRef-KDE-Accepted-{GPL,LGPL}.txt
+
+  # Nothing may be left in the folder Arch does not use.
+  [[ ! -e $pkgdir/usr/libexec && ! -e $pkgdir/usr/lib/libexec ]]
+}
