@@ -1,0 +1,14 @@
+[Unit]
+Description=Make the account of the Raye live system
+# Only when started from the live image, never on an installed system.
+ConditionKernelCommandLine=archisobasedir
+Before=display-manager.service
+After=systemd-sysusers.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/raye-live/make-live-user
+
+[Install]
+WantedBy=multi-user.target

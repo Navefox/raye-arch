@@ -1,0 +1,4 @@
+# One start-up image is enough on the live system.
+PRESETS=('live')
+ALL_kver='/boot/vmlinuz-linux-raye'
+live_image='/boot/initramfs-linux-raye.img'

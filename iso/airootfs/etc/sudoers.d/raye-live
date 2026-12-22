@@ -1,0 +1,2 @@
+# The live account has no password, so it may not be asked for one.
+raye ALL=(ALL) NOPASSWD: ALL
