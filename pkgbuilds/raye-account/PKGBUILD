@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# The desktop side of Raye accounts: the service that signs in and syncs
+# settings, and the QML module Raye Settings and Raye Community talk to it
+# with. The account server in the same repository runs on Raye's servers and
+# is not built. The desktop works the same without an account.
+
+pkgbase=raye-account
+pkgname=('raye-account' 'raye-account-qml')
+pkgver=1.0.3.r60.g553efa1
+pkgrel=1
+arch=('x86_64')
+url="https://github.com/Raye-Linux/account"
+license=('GPL-3.0-or-later')
+makedepends=('cargo' 'cmake' 'git' 'ninja' 'qt6-base' 'qt6-declarative')
+checkdepends=('dbus' 'python')
+# The C parts of the ring crate do not link into a Rust program when GCC
+# builds them with LTO. Upstream's own release profile still uses Rust's LTO.
+options=('!lto')
+_commit=553efa1648bb32b181505046a7e629766faddf92
+source=("$pkgbase::git+https://github.com/Raye-Linux/account.git#commit=$_commit")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$pkgbase"
+  local _version
+  _version=$(sed -n '1s/^raye-account (\(.*\)) .*$/\1/p' debian/changelog)
+  printf '%s.r%s.g%s' "${_version//[-~]/.}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+# Keep cargo's files inside the build folder, and that folder's path out of
+# the finished program.
+_cargo_env() {
+  export CARGO_HOME="$srcdir/cargo-home" CARGO_TARGET_DIR="$srcdir/target"
+  export RUSTFLAGS+=" --remap-path-prefix=$srcdir=/usr/src/debug/$pkgbase"
+}
+
+prepare() {
+  # Upstream keeps its helper programs in /usr/libexec, which Arch does not
+  # use. Every Raye package installs them in /usr/lib/raye and looks there.
+  grep -rIlZ '/usr/libexec/raye' "$pkgbase/client" |
+    xargs -0r sed -i 's|/usr/libexec/raye|/usr/lib/raye/raye|g'
+
+  # Fetch the crates now, so that build() needs no network.
+  _cargo_env
+  cd "$pkgbase"
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  _cargo_env
+  cargo build --manifest-path "$pkgbase/Cargo.toml" --frozen --release -p raye-accountd
+
+  # The module is installed as a plain copy of the build folder, so it must
+  # not carry that folder's path to find its library.
+  cmake -S "$pkgbase/client/qml" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON
+  cmake --build build
+}
+
+check() {
+  _cargo_env
+  cargo test --manifest-path "$pkgbase/Cargo.toml" --frozen --release \
+    -p raye-account-common -p raye-accountd
+  LD_LIBRARY_PATH="$srcdir/build" ctest --test-dir build --output-on-failure --no-tests=error
+  python -I -B "$pkgbase/tests/test_sync_table.py"
+}
+
+package_raye-account() {
+  pkgdesc="Raye account on the desktop: sign-in and settings sync"
+  # The service runs these by name: kwriteconfig6 (kconfig), qdbus6
+  # (qt6-tools), dbus-send, plasma-apply-* (plasma-workspace), xdg-open and
+  # systemctl. It keeps its tokens in KWallet, which on Arch only answers it
+  # once kwallet-pam has opened the wallet at login, and sets the account's
+  # name and picture through AccountsService.
+  depends=('accountsservice' 'dbus' 'glibc' 'kconfig' 'kwallet' 'kwallet-pam' 'libgcc'
+           'plasma-workspace' 'qt6-tools' "raye-account-qml=$pkgver-$pkgrel" 'systemd'
+           'xdg-utils')
+  optdepends=('kwalletmanager: look at the saved sign-in'
+              'raye-settings: the pages to sign in and choose what syncs')
+  backup=('etc/raye/account-preview')
+
+  install -Dm755 -t "$pkgdir/usr/lib/raye" target/release/raye-accountd
+
+  # The service switches the sync units on at sign-in and off at sign-out,
+  # so nothing is enabled here.
+  cd "$pkgbase"
+  install -Dm644 -t "$pkgdir/usr/share/dbus-1/services" client/data/dbus/org.raye.Account1.service
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/user" client/data/systemd/*
+
+  # Raye Settings shows the account pages only while this file exists.
+  install -Dm644 -t "$pkgdir/etc/raye" debian/account-preview
+
+  # Nothing may be left in the folder Arch does not use.
+  [[ ! -e $pkgdir/usr/libexec ]]
+  ! grep -rq '/usr/libexec' "$pkgdir"
+}
+
+package_raye-account-qml() {
+  pkgdesc="QML module for the Raye account"
+  depends=('glibc' 'libgcc' 'libstdc++' 'qt6-base' 'qt6-declarative')
+  optdepends=('raye-account: the service that signs in')
+
+  DESTDIR="$pkgdir" cmake --install build
+
+  # Leftovers of the build: Qt loads the plugin from the module folder, not
+  # from a second copy in /usr/lib.
+  rm "$pkgdir/usr/lib/librayeaccountplugin.so"
+  rm "$pkgdir"/usr/lib/qt6/qml/org/raye/account/*.qrc
+}

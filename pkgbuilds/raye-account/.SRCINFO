@@ -1,0 +1,44 @@
+pkgbase = raye-account
+	pkgver = 1.0.3.r60.g553efa1
+	pkgrel = 1
+	url = https://github.com/Raye-Linux/account
+	arch = x86_64
+	license = GPL-3.0-or-later
+	checkdepends = dbus
+	checkdepends = python
+	makedepends = cargo
+	makedepends = cmake
+	makedepends = git
+	makedepends = ninja
+	makedepends = qt6-base
+	makedepends = qt6-declarative
+	options = !lto
+	source = raye-account::git+https://github.com/Raye-Linux/account.git#commit=553efa1648bb32b181505046a7e629766faddf92
+	sha256sums = SKIP
+
+pkgname = raye-account
+	pkgdesc = Raye account on the desktop: sign-in and settings sync
+	depends = accountsservice
+	depends = dbus
+	depends = glibc
+	depends = kconfig
+	depends = kwallet
+	depends = kwallet-pam
+	depends = libgcc
+	depends = plasma-workspace
+	depends = qt6-tools
+	depends = raye-account-qml=1.0.3.r60.g553efa1-1
+	depends = systemd
+	depends = xdg-utils
+	optdepends = kwalletmanager: look at the saved sign-in
+	optdepends = raye-settings: the pages to sign in and choose what syncs
+	backup = etc/raye/account-preview
+
+pkgname = raye-account-qml
+	pkgdesc = QML module for the Raye account
+	depends = glibc
+	depends = libgcc
+	depends = libstdc++
+	depends = qt6-base
+	depends = qt6-declarative
+	optdepends = raye-account: the service that signs in
