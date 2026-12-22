@@ -11,20 +11,37 @@ pkgname=('raye-theme' 'raye-icon-theme' 'raye-cursor-theme' 'raye-sound-theme'
          'raye-sddm-theme' 'raye-plymouth-theme' 'raye-grub-theme'
          'raye-desktop-defaults')
 pkgver=1.0.30.r207.g18a7a98
-pkgrel=6
+pkgrel=7
 arch=('any')
 url="https://github.com/Raye-Linux/theme"
 license=('CC-BY-SA-4.0')
 makedepends=('git')
 _commit=18a7a9820d635df6eff5ee88123afcc9a1e17e8e
-source=("$pkgbase::git+https://github.com/Raye-Linux/theme.git#commit=$_commit")
-sha256sums=('SKIP')
+# Raye's default taskbar layout lives in its patches to Plasma.
+_desktop_commit=a3a712f58428641b28bfc1ceaca801d56d26f815
+source=("$pkgbase::git+https://github.com/Raye-Linux/theme.git#commit=$_commit"
+        "raye-desktop::git+https://github.com/Raye-Linux/desktop.git#commit=$_desktop_commit")
+sha256sums=('SKIP'
+            'SKIP')
 
 pkgver() {
   cd "$pkgbase"
   local _version
   _version=$(sed -n '1s/^raye-theme (\(.*\)) .*$/\1/p' debian/changelog)
   printf '%s.r%s.g%s' "$_version" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  # Upstream adds the taskbar layout to Plasma's own shell package with a
+  # patch. Arch's Plasma is not patched, so only the layout script is taken
+  # out of that patch, to be installed inside the Raye looks.
+  rm -rf layout
+  mkdir layout
+  cd layout
+  git init -q .
+  git apply --include='desktoppackage/contents/layout.js' \
+    "$srcdir"/raye-desktop/patches/plasma-desktop/0003-*.patch
+  test -s desktoppackage/contents/layout.js
 }
 
 # Copy theme folders as they are, links included, into a folder of $pkgdir.
@@ -38,6 +55,7 @@ _install_themes() {
 package_raye-theme() {
   pkgdesc="Raye look for Plasma: Night and Day themes, colours, wallpapers and terminal schemes"
   license=('GPL-3.0-or-later AND CC-BY-SA-4.0')
+  depends=('python')
   optdepends=('raye-icon-theme: the icons the look selects'
               'raye-cursor-theme: the pointers the look selects'
               'raye-sound-theme: the sounds the look selects')
@@ -60,6 +78,14 @@ package_raye-theme() {
 
   install -Dm644 -t "$pkgdir/usr/share/pixmaps" assets/logo/raye-eye.png
   install -Dm644 -t "$pkgdir/usr/share/raye" assets/logo/raye-logo.png assets/logo/raye-logo-night.png
+  # Pictures of the sign-in screen, the lock screen and the admin prompt.
+  _install_themes usr/share/raye assets/signin
+  # The accent colour tool Raye Settings runs. Upstream links it into
+  # /usr/libexec, which Arch does not use.
+  install -Dm644 -t "$pkgdir/usr/share/raye/tokens" tokens/generate.py tokens/raye-tokens.json
+  install -Dm755 -t "$pkgdir/usr/share/raye/tokens" tokens/accent.py
+  install -d "$pkgdir/usr/lib/raye"
+  ln -s /usr/share/raye/tokens/accent.py "$pkgdir/usr/lib/raye/raye-accent"
 }
 
 package_raye-icon-theme() {
@@ -92,7 +118,8 @@ package_raye-sddm-theme() {
   license=('GPL-3.0-or-later AND CC-BY-SA-4.0')
   # Main.qml imports org.raye.signin (raye-shell), the network and battery
   # modules of Plasma, and draws its own on-screen keyboard.
-  depends=('inter-font' 'plasma-nm' 'plasma-workspace' 'qt6-virtualkeyboard' 'raye-shell' 'sddm')
+  depends=('inter-font' 'plasma-nm' 'plasma-workspace' 'qt6-virtualkeyboard' 'raye-shell'
+           'raye-theme' 'sddm')
 
   cd "$pkgbase"
   _install_themes usr/share/sddm/themes sddm/raye
@@ -123,10 +150,10 @@ package_raye-grub-theme() {
 # system defaults under /etc/xdg: an account's own settings still win.
 package_raye-desktop-defaults() {
   pkgdesc="System defaults that make Raye the look of new accounts"
-  license=('GPL-3.0-or-later')
-  depends=('breeze-gtk' 'inter-font' 'kconfig' 'raye-cursor-theme'
-           'raye-icon-theme' 'raye-shell' 'raye-sound-theme' 'raye-style'
-           'raye-theme' 'ttf-cascadia-code')
+  license=('GPL-3.0-or-later AND GPL-2.0-only')
+  depends=('breeze-gtk' 'inter-font' 'kconfig' 'plasma-desktop'
+           'raye-cursor-theme' 'raye-icon-theme' 'raye-shell'
+           'raye-sound-theme' 'raye-style' 'raye-theme' 'ttf-cascadia-code')
   # deepin-kwin ships its own /etc/xdg/kdeglobals and kwinrc.
   conflicts=('deepin-kwin')
   backup=(etc/xdg/{kdeglobals,kded5rc,ksplashrc,kscreenlockerrc,powerdevilrc}
@@ -161,8 +188,6 @@ package_raye-desktop-defaults() {
   # Sourced by the Plasma session at sign-in.
   install -Dm644 -t "$pkgdir/etc/xdg/plasma-workspace/env" \
     config/plasma-workspace/env/raye-apps-look.sh session/raye-first-login.sh
-  # The picture raye-first-login.sh hands to the splash on a first sign-in.
-  install -Dm644 -t "$pkgdir/usr/share/raye/signin" assets/signin/first-login-marker.png
 
   # Helpers run by the session. Upstream keeps them in /usr/libexec, which
   # Arch does not use: they go to /usr/lib/raye and the callers follow.
@@ -178,6 +203,14 @@ package_raye-desktop-defaults() {
   sed -i 's|/usr/libexec/|/usr/lib/raye/|g' \
     "$pkgdir/etc/xdg/autostart/raye-tray-defaults.desktop" \
     "$pkgdir/usr/lib/systemd/user/plasma-kglobalaccel.service.d/raye-shortcut-defaults.conf"
+
+  # The Raye taskbar for new accounts. Plasma asks the look for its layout
+  # before anything else, so the script goes into both Raye looks.
+  local _look
+  for _look in org.raye.night.desktop org.raye.day.desktop; do
+    install -Dm644 "$srcdir/layout/desktoppackage/contents/layout.js" \
+      "$pkgdir/usr/share/plasma/look-and-feel/$_look/contents/layouts/org.kde.plasma.desktop-layout.js"
+  done
 
   # The window animations kwinrc turns on.
   install -d "$pkgdir/usr/share/kwin-wayland/effects"

@@ -1,16 +1,19 @@
 pkgbase = raye-theme
 	pkgver = 1.0.30.r207.g18a7a98
-	pkgrel = 6
+	pkgrel = 7
 	url = https://github.com/Raye-Linux/theme
 	arch = any
 	license = CC-BY-SA-4.0
 	makedepends = git
 	source = raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=18a7a9820d635df6eff5ee88123afcc9a1e17e8e
+	source = raye-desktop::git+https://github.com/Raye-Linux/desktop.git#commit=a3a712f58428641b28bfc1ceaca801d56d26f815
+	sha256sums = SKIP
 	sha256sums = SKIP
 
 pkgname = raye-theme
 	pkgdesc = Raye look for Plasma: Night and Day themes, colours, wallpapers and terminal schemes
 	license = GPL-3.0-or-later AND CC-BY-SA-4.0
+	depends = python
 	optdepends = raye-icon-theme: the icons the look selects
 	optdepends = raye-cursor-theme: the pointers the look selects
 	optdepends = raye-sound-theme: the sounds the look selects
@@ -36,6 +39,7 @@ pkgname = raye-sddm-theme
 	depends = plasma-workspace
 	depends = qt6-virtualkeyboard
 	depends = raye-shell
+	depends = raye-theme
 	depends = sddm
 
 pkgname = raye-plymouth-theme
@@ -50,10 +54,11 @@ pkgname = raye-grub-theme
 
 pkgname = raye-desktop-defaults
 	pkgdesc = System defaults that make Raye the look of new accounts
-	license = GPL-3.0-or-later
+	license = GPL-3.0-or-later AND GPL-2.0-only
 	depends = breeze-gtk
 	depends = inter-font
 	depends = kconfig
+	depends = plasma-desktop
 	depends = raye-cursor-theme
 	depends = raye-icon-theme
 	depends = raye-shell
