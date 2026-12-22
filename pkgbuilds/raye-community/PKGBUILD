@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# The desktop window of Raye's own chat. Only the app/ tree of the upstream
+# repository is built: the chat server, its bots and its web pages run on
+# Raye's servers, not on a user's machine.
+
+pkgname=raye-community
+pkgver=1.0.3.r80.gd08b8c2
+pkgrel=1
+pkgdesc="Raye Community, the chat of Raye Linux"
+arch=('x86_64')
+url="https://github.com/Raye-Linux/community"
+license=('GPL-3.0-or-later')
+depends=('hicolor-icon-theme' 'qt6-base' 'qt6-declarative' 'qt6-webengine')
+makedepends=('cmake' 'git' 'ninja')
+checkdepends=('desktop-file-utils' 'python')
+# The app looks for pw-play first, then paplay, and stays silent without them.
+optdepends=('pipewire-audio: sound for new messages'
+            'libpulse: sound for new messages without PipeWire'
+            'pipewire: share the screen in calls on Wayland'
+            'raye-account: sign in to the chat with a Raye account')
+_commit=d08b8c2e104336ae5f74562efc8ad722d6291a65
+source=("$pkgname::git+https://github.com/Raye-Linux/community.git#commit=$_commit")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$pkgname"
+  local _version
+  _version=$(sed -n '1s/^[^ ]* (\(.*\)) .*$/\1/p' debian/changelog)
+  printf '%s.r%s.g%s' "${_version//[-~]/.}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  # The Qt in Arch only knows these permission names with their group in
+  # front. Without it the app refuses its own chat page notifications, the
+  # microphone, the camera and screen sharing, which upstream allows.
+  sed -Ei \
+    -e 's/\bWebEnginePermission\.(Notifications|(Media|Desktop)[A-Za-z]*Capture)\b/WebEnginePermission.PermissionType.\1/g' \
+    -e 's/\bWebEnginePermission\.Ask\b/WebEnginePermission.State.Ask/g' \
+    "$pkgname/app/raye-community.qml"
+}
+
+build() {
+  cmake -S "$pkgname/app" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+check() {
+  cd "$pkgname"
+  QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input app/tests
+  python -I -B app/tests/test_window_fit.py
+  desktop-file-validate app/raye-community.desktop
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+
+  # Upstream's CMake file installs the program only. The program looks for
+  # its window and its sound at these exact paths.
+  cd "$pkgname/app"
+  install -Dm644 -t "$pkgdir/usr/share/raye-community" raye-community.qml navigation.js ping.wav
+  install -Dm644 -t "$pkgdir/usr/share/applications" raye-community.desktop
+  install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/256x256/apps" raye-community.png
+}

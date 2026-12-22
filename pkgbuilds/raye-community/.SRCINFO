@@ -1,0 +1,24 @@
+pkgbase = raye-community
+	pkgdesc = Raye Community, the chat of Raye Linux
+	pkgver = 1.0.3.r80.gd08b8c2
+	pkgrel = 1
+	url = https://github.com/Raye-Linux/community
+	arch = x86_64
+	license = GPL-3.0-or-later
+	checkdepends = desktop-file-utils
+	checkdepends = python
+	makedepends = cmake
+	makedepends = git
+	makedepends = ninja
+	depends = hicolor-icon-theme
+	depends = qt6-base
+	depends = qt6-declarative
+	depends = qt6-webengine
+	optdepends = pipewire-audio: sound for new messages
+	optdepends = libpulse: sound for new messages without PipeWire
+	optdepends = pipewire: share the screen in calls on Wayland
+	optdepends = raye-account: sign in to the chat with a Raye account
+	source = raye-community::git+https://github.com/Raye-Linux/community.git#commit=d08b8c2e104336ae5f74562efc8ad722d6291a65
+	sha256sums = SKIP
+
+pkgname = raye-community
