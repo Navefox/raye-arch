@@ -6,8 +6,8 @@
 # the desktop portal and the names given to the stock apps.
 
 pkgname=raye-apps
-pkgver=0.r65.gb1a1044
-pkgrel=1
+pkgver=1.0.6.r65.gb1a1044
+pkgrel=2
 pkgdesc="Raye's small desktop apps"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/apps"
@@ -27,14 +27,29 @@ pkgver() {
   printf '%s.r%s.g%s' "${_version//[-~]/.}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 
+prepare() {
+  # Upstream keeps its helper programs in /usr/libexec, which Arch does not
+  # use. Every Raye package installs them in /usr/lib/raye and looks there.
+  grep -rIlZ --exclude-dir=.git '/usr/libexec/raye' "$pkgname" |
+    xargs -0r sed -i 's|/usr/libexec/raye|/usr/lib/raye/raye|g'
+  find "$pkgname" -name CMakeLists.txt -exec sed -i \
+    -e 's|\(PREFIX}/\)libexec|\1lib/raye|g' \
+    -e 's|\(DESTINATION \)libexec|\1lib/raye|g' \
+    -e 's|\(REQUIRES \)libexec|\1lib/raye|g' {} +
+}
+
 build() {
   cmake -S "$pkgname" -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=None \
     -DCMAKE_INSTALL_PREFIX=/usr \
+    -DKDE_INSTALL_LIBEXECDIR=lib/raye \
     -DBUILD_TESTING=OFF
   cmake --build build
 }
 
 package() {
   DESTDIR="$pkgdir" cmake --install build
+
+  # Nothing may be left in the folder Arch does not use.
+  [[ ! -e $pkgdir/usr/libexec && ! -e $pkgdir/usr/lib/libexec ]]
 }

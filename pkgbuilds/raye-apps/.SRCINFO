@@ -1,7 +1,7 @@
 pkgbase = raye-apps
 	pkgdesc = Raye's small desktop apps
-	pkgver = 0.r65.gb1a1044
-	pkgrel = 1
+	pkgver = 1.0.6.r65.gb1a1044
+	pkgrel = 2
 	url = https://github.com/Raye-Linux/apps
 	arch = x86_64
 	license = GPL-3.0-or-later AND LGPL-2.1-or-later AND CC0-1.0
