@@ -7,7 +7,7 @@
 
 pkgname=raye-apps
 pkgver=1.0.6.r65.gb1a1044
-pkgrel=2
+pkgrel=3
 pkgdesc="Raye's small desktop apps"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/apps"
@@ -17,8 +17,10 @@ depends=('dconf' 'kconfig' 'kcoreaddons' 'kcrash' 'kdbusaddons' 'kguiaddons' 'ki
          'qt6-declarative' 'qt6-multimedia' 'qt6-wayland' 'raye-style' 'wayland')
 makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja' 'plasma-wayland-protocols' 'python')
 _commit=b1a1044bc218a60adc1bf584b9150f12bf6b24ce
-source=("$pkgname::git+https://github.com/Raye-Linux/apps.git#commit=$_commit")
-sha256sums=('SKIP')
+source=("$pkgname::git+https://github.com/Raye-Linux/apps.git#commit=$_commit"
+        'raye-app-names.hook')
+sha256sums=('SKIP'
+            'b8b8e7a91399df48361e06a446971c0a172c3d30ca6baa2c432b7ebd9d98025c')
 
 pkgver() {
   cd "$pkgname"
@@ -49,6 +51,12 @@ build() {
 
 package() {
   DESTDIR="$pkgdir" cmake --install build
+
+  # Upstream writes the stock apps' Raye names (Terminal, Photos, Music...)
+  # from its Debian install script. Here pacman does it, at install and each
+  # time a package changes the list of apps.
+  install -Dm644 "$srcdir/raye-app-names.hook" \
+    "$pkgdir/usr/share/libalpm/hooks/raye-app-names.hook"
 
   # Nothing may be left in the folder Arch does not use.
   [[ ! -e $pkgdir/usr/libexec && ! -e $pkgdir/usr/lib/libexec ]]

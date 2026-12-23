@@ -1,0 +1,12 @@
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/share/applications/*.desktop
+Target = usr/share/raye/app-identity/identity.json
+
+[Action]
+Description = Giving the stock apps their Raye names...
+When = PostTransaction
+Exec = /usr/lib/raye/raye-app-identity/raye-app-overrides
