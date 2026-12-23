@@ -119,3 +119,8 @@ raye-account
 raye-first-run
 raye-wine
 raye-windows-apps
+
+# The installer.
+calamares
+raye-installer
+raye-grub-theme
