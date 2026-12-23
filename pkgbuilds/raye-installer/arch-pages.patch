@@ -1,0 +1,367 @@
+diff --git a/etc/calamares/branding/raye/pages/Disk.qml b/etc/calamares/branding/raye/pages/Disk.qml
+index 1675842..17d394e 100644
+--- a/etc/calamares/branding/raye/pages/Disk.qml
++++ b/etc/calamares/branding/raye/pages/Disk.qml
+@@ -396,7 +396,9 @@ RayeFrame {
+                 id: encrypt
+                 objectName: "encrypt"
+                 Layout.topMargin: 4
+-                visible: page.disk !== null
++                // Arch: not offered. The boot image and the recovery key of an
++                // encrypted disk are written for Ubuntu's initramfs.
++                visible: false
+                 text: S.t(page.lang, "diskEncrypt")
+                 onToggled: { page.save(); if (checked) pass.forceActiveFocus() }
+             }
+diff --git a/etc/calamares/branding/raye/strings.js b/etc/calamares/branding/raye/strings.js
+index 3d863ee..e1fd995 100644
+--- a/etc/calamares/branding/raye/strings.js
++++ b/etc/calamares/branding/raye/strings.js
+@@ -2415,7 +2415,7 @@ function beforeKey(found) {
+ // What to tell the person under a failed install. Reading the image off
+ // the stick is the step a badly written or worn stick fails, and the cure
+ // is a new stick, not a restart.
+-var mediumErrors = ["casper/filesystem.squashfs", "Input/output error", "SQUASHFS error"]
++var mediumErrors = ["run/archiso/airootfs", "Input/output error", "SQUASHFS error"]
+ function failureKey(message, details) {
+     var text = String(message || "") + "\n" + String(details || "")
+     for (var i = 0; i < mediumErrors.length; ++i)
+@@ -2454,8 +2454,10 @@ function failureKey(message, details) {
+ //                      so installFinish is tried before both. Sorting the
+ //                      rules by the display order would put the end of the
+ //                      install back at its beginning, in silence.
+-var installStageOrder = ["installDisk", "installCopy", "installDownload",
+-                         "installDrivers", "installSetup", "installFinish"]
++//
++// Arch: nothing is downloaded and no driver is added during the install, so
++// the page does not count those two stages.
++var installStageOrder = ["installDisk", "installCopy", "installSetup", "installFinish"]
+ 
+ // Calamares' jobs, by words of their names in English and French. The
+ // names were read off the installed modules on 2026-11-06, French from
+@@ -2468,8 +2470,6 @@ var installStageRules = [
+     // ready". "filling" rather than "filesystem": umount says "Unmount
+     // file systems", which would have landed here.
+     { key: "installCopy", words: ["filling", "remplir", "unpack", "extract", "décompress", "copie", "заповнен", "розпакув", "копію", "витяг", "заполнен", "распаков", "копиров", "извлеч"] },
+-    { key: "installDownload", words: ["package", "paquet", "пакет", "пакун"] },
+-    { key: "installDrivers", words: ["driver", "pilote", "драйвер"] },
+     // "log" was in this list and had to go. It was meant for
+     // shellprocess@logs, which cannot match it -- shellprocess has no name
+     // setting, so every one of the six instances is called Calamares' own
+@@ -2509,14 +2509,13 @@ function installStep(stage) {
+ // The steps of settings.conf's show sequence, by position, and the stage
+ // each one belongs to in the progress line of the top bar.
+ var steps = ["language", "region", "keyboard", "network", "disk", "device",
+-             "account", "user", "signin", "questions", "privacy", "desktop", "ready", "installing", "done"]
++             "user", "privacy", "ready", "installing", "done"]
+ var stages = [
+     { key: "stageRegion", steps: ["language", "region", "keyboard"] },
+     { key: "stageNetwork", steps: ["network"] },
+     { key: "stageDisk", steps: ["disk"] },
+-    { key: "stageAccount", steps: ["device", "account", "user", "signin", "questions"] },
++    { key: "stageAccount", steps: ["device", "user"] },
+     { key: "stagePrivacy", steps: ["privacy"] },
+-    { key: "stageDesktop", steps: ["desktop"] },
+     { key: "stageInstall", steps: ["ready", "installing", "done"] }
+ ]
+ 
+diff --git a/tests/test_preflight.py b/tests/test_preflight.py
+index e7bb73a..1cc013c 100644
+--- a/tests/test_preflight.py
++++ b/tests/test_preflight.py
+@@ -141,6 +141,11 @@ def test_another_linux_owning_the_esp_is_named(tmp_path):
+     assert lines == ["shared-efi /dev/sda1"], lines
+ 
+ 
++def test_another_raye_on_arch_owning_the_esp_is_named(tmp_path):
++    code, lines = run(tmp_path, f"/dev/sda1 vfat {ESP}\n", no_probe=True, esp_holds="Raye")
++    assert lines == ["shared-efi /dev/sda1"], lines
++
++
+ def test_an_esp_of_our_own_family_only_is_left_alone(tmp_path):
+     code, lines = run(tmp_path, f"/dev/sda1 vfat {ESP}\n", no_probe=True,
+                       esp_holds="Microsoft")
+diff --git a/tests/test_setupchoices.py b/tests/test_setupchoices.py
+index 9ae0256..7c3d9e1 100644
+--- a/tests/test_setupchoices.py
++++ b/tests/test_setupchoices.py
+@@ -214,7 +214,6 @@ def run_job(sc, monkeypatch, tmp_path, choices, gs_extra=None, home=True, root=N
+ def test_job_with_windows(sc, monkeypatch, tmp_path):
+     root, calls = run_job(sc, monkeypatch, tmp_path,
+                           "lang=fr\nlocale=fr_CA.UTF-8\nlayout=ca\nvariant=fr\nwindows=yes\n")
+-    assert b'XKBLAYOUT="ca"' in (root / "etc/default/keyboard").read_bytes()
+     assert "LayoutList=ca\n" in (root / "home/ana/.config/kxkbrc").read_text()
+     assert (root / "etc/adjtime").read_text().splitlines()[2] == "LOCAL"
+     assert ["hwclock", "--systohc", "--localtime"] in calls
+@@ -246,8 +245,8 @@ def test_job_rebuilds_the_console_keymap_for_the_disk_prompt(sc, monkeypatch, tm
+ def test_job_falls_back_to_the_installer_keyboard_page(sc, monkeypatch, tmp_path):
+     root, _ = run_job(sc, monkeypatch, tmp_path, None,
+                       {"keyboardLayout": "de", "keyboardVariant": "nodeadkeys"})
+-    assert b'XKBLAYOUT="de"' in (root / "etc/default/keyboard").read_bytes()
+-    assert b'XKBVARIANT="nodeadkeys"' in (root / "etc/default/keyboard").read_bytes()
++    text = (root / "home/ana/.config/kxkbrc").read_text()
++    assert "LayoutList=de\n" in text and "VariantList=nodeadkeys\n" in text
+ 
+ 
+ def test_job_with_nothing_to_go_on_changes_nothing(sc, monkeypatch, tmp_path):
+diff --git a/tests/ui/tst_setup.qml b/tests/ui/tst_setup.qml
+index fdff1c3..4dbf212 100644
+--- a/tests/ui/tst_setup.qml
++++ b/tests/ui/tst_setup.qml
+@@ -439,8 +439,6 @@ Item {
+             { job: "Montage des partitions.", stage: "installDisk" },
+             { job: "Filling up filesystems.", stage: "installCopy" },
+             { job: "Remplir les systèmes de fichiers.", stage: "installCopy" },
+-            { job: "Install packages.", stage: "installDownload" },
+-            { job: "Installer les paquets.", stage: "installDownload" },
+             { job: "Writing fstab.", stage: "installSetup" },
+             { job: "Écriture du fstab.", stage: "installSetup" },
+             { job: "Configuring locales.", stage: "installSetup" },
+@@ -449,8 +447,7 @@ Item {
+             { job: "Sauvegarde de la configuration du réseau en cours.", stage: "installSetup" },
+             { job: "Setting hardware clock.", stage: "installSetup" },
+             { job: "Configuration de l'horloge matériel.", stage: "installSetup" },
+-            { job: "Configuring initramfs.", stage: "installFinish" },
+-            { job: "Configuration du initramfs.", stage: "installFinish" },
++            { job: "Creating initramfs with mkinitcpio…", stage: "installFinish" },
+             { job: "Configure GRUB.", stage: "installFinish" },
+             { job: "Configuration du GRUB.", stage: "installFinish" },
+             { job: "Install bootloader.", stage: "installFinish" },
+@@ -503,8 +500,7 @@ Item {
+             compare(S.installStep("installDisk").step, 1)
+             compare(S.installStep("installFinish").step, S.installStageOrder.length)
+             compare(S.installStep("installDisk").count, S.installStageOrder.length)
+-            verify(S.installStep("installCopy").step < S.installStep("installDownload").step)
+-            verify(S.installStep("installDownload").step < S.installStep("installSetup").step)
++            verify(S.installStep("installCopy").step < S.installStep("installSetup").step)
+             verify(S.installStep("installSetup").step < S.installStep("installFinish").step)
+         }
+ 
+@@ -558,7 +554,7 @@ Item {
+         // a stick that can't be read fails the copy; the person has to hear
+         // "write the stick again", not "restart and try again"
+         function test_a_failed_read_of_the_stick_says_to_write_it_again() {
+-            for (const message of ["Failed to unpack image \"/cdrom/casper/filesystem.squashfs\"",
++            for (const message of ["Failed to unpack image \"/run/archiso/airootfs\"",
+                                    "rsync failed with error code 23.\nrsync: read errors mapping \"/x\": Input/output error (5)"])
+                 compare(S.failureKey(message, ""), "failedMedium", message)
+             compare(S.failureKey("Bootloader installation error", "grub-install: error"), "failedRestart")
+diff --git a/usr/lib/calamares/modules/rayesetupchoices/main.py b/usr/lib/calamares/modules/rayesetupchoices/main.py
+index a82780c..8d7fae4 100644
+--- a/usr/lib/calamares/modules/rayesetupchoices/main.py
++++ b/usr/lib/calamares/modules/rayesetupchoices/main.py
+@@ -3,9 +3,9 @@
+ #
+ # Carries what the person chose in Raye Setup to the new system.
+ #
+-#  - keyboard: /etc/default/keyboard (console, disk password prompt at
+-#    boot, sign-in screen), its console keymap cache made again, and the person's own kxkbrc for the desktop,
+-#    with the second layout of the keyboard page when there is one.
++#  - keyboard: the person's own kxkbrc for the desktop, with the second
++#    layout of the keyboard page when there is one. The console and the
++#    sign-in screen are set by Calamares' keyboard job.
+ #  - clock: when Windows is on the disk, the hardware clock keeps local
+ #    time like Windows does, so Windows' clock is right after Raye ran.
+ #  - the password hint, for the sign-in screen (AccountsService).
+@@ -19,10 +19,6 @@
+ #    (/usr/libexec/raye-signin) into /var/lib/raye-signin/<uid>, the files
+ #    raye-signind reads. The pages leave them in /run/raye-setup-root
+ #    (answer-pin, answer-questions); they are wiped once read.
+-#  - for a language the image does not carry (only English and French
+-#    do), a one-shot unit that fetches its language support the first time
+-#    the new system is online. Calamares' packages step tries the language
+-#    pack during the install already; this covers installs made offline.
+ #
+ # /run/raye-setup/choices, when something writes it before Calamares
+ # starts: key=value lines, lang, locale, layout, variant, region, windows.
+@@ -62,19 +58,6 @@ FEEDBACK_BASIC_USAGE = 32
+ REMEMBER_NOTHING = 2
+ WINDOWS_BOOT = ("EFI", "Microsoft", "Boot", "bootmgfw.efi")
+ 
+-DEFAULT_KEYBOARD = (
+-    "# KEYBOARD CONFIGURATION FILE\n"
+-    "\n"
+-    "# Consult the keyboard(5) manual page.\n"
+-    "\n"
+-    'XKBMODEL="pc105"\n'
+-    'XKBLAYOUT="{layout}"\n'
+-    'XKBVARIANT="{variant}"\n'
+-    'XKBOPTIONS=""\n'
+-    "\n"
+-    'BACKSPACE="guess"\n'
+-)
+-
+ NAMES = {
+     "en": "Setting up the keyboard and clock",
+     "fr": "Configuration du clavier et de l'horloge",
+@@ -161,38 +144,6 @@ def atomic_write(path, data, mode):
+         raise
+ 
+ 
+-def write_default_keyboard(root, layout, variant):
+-    """Set XKBLAYOUT and XKBVARIANT, every other line stays as it was."""
+-    path = os.path.join(root, "etc", "default", "keyboard")
+-    os.makedirs(os.path.dirname(path), exist_ok=True)
+-    try:
+-        with open(path, "rb") as f:
+-            lines = f.read().splitlines(keepends=True)
+-    except FileNotFoundError:
+-        text = DEFAULT_KEYBOARD.format(layout=layout, variant=variant)
+-        atomic_write(path, text.encode(), 0o644)
+-        return
+-
+-    wanted = {b"XKBLAYOUT": f'XKBLAYOUT="{layout}"'.encode(),
+-              b"XKBVARIANT": f'XKBVARIANT="{variant}"'.encode()}
+-    done = set()
+-    out = []
+-    for line in lines:
+-        key = line.split(b"=", 1)[0].strip()
+-        if b"=" in line and key in wanted and not line.lstrip().startswith(b"#"):
+-            ending = line[len(line.rstrip(b"\r\n")):] or b"\n"
+-            out.append(wanted[key] + ending)
+-            done.add(key)
+-        else:
+-            out.append(line)
+-    if out and not out[-1].endswith(b"\n"):
+-        out[-1] += b"\n"
+-    for key in (b"XKBLAYOUT", b"XKBVARIANT"):
+-        if key not in done:
+-            out.append(wanted[key] + b"\n")
+-    atomic_write(path, b"".join(out), 0o644)
+-
+-
+ def account(root, username):
+     """(uid, gid, home inside root) from the new system's passwd, or None."""
+     try:
+@@ -385,63 +336,6 @@ def write_windows_files(root, username, answer):
+     os.chown(entry, *owner)
+ 
+ 
+-# languages whose support is in the image (language-pack-*, kde, hunspell)
+-IMAGE_LANGUAGES = ("en", "fr", "es", "de", "pt", "it", "uk")
+-LANG_VALUE = re.compile(r"([a-z]{2,3})(?:_([A-Z]{2}))?(?:\.[A-Za-z0-9-]+)?(?:@[a-z]+)?")
+-LANGUAGE_UNIT = """[Unit]
+-Description=Language support for the language chosen in Raye Setup
+-Documentation=man:check-language-support(1)
+-Wants=network-online.target
+-After=network-online.target
+-ConditionPathExists=/var/lib/raye/language-pack-pending
+-
+-[Service]
+-Type=oneshot
+-Nice=10
+-# systemd would read $name itself: $$ hands a plain $ to the shell
+-ExecStart=/bin/sh -ec 'code=$$(cat /var/lib/raye/language-pack-pending); \\
+-    apt-get update -q; \\
+-    apt-get install -y -q $$(check-language-support -l "$$code"); \\
+-    rm -f /var/lib/raye/language-pack-pending'
+-Restart=on-failure
+-RestartSec=15min
+-
+-[Install]
+-WantedBy=multi-user.target
+-"""
+-
+-
+-def language_code(lang):
+-    """What check-language-support calls the language of LANG, or None."""
+-    match = LANG_VALUE.fullmatch(lang or "")
+-    if not match:
+-        return None
+-    language, country = match.group(1), match.group(2)
+-    if language == "zh":
+-        return "zh-hant" if country in ("TW", "HK", "MO") else "zh-hans"
+-    return language
+-
+-
+-def queue_language_pack(root, lang):
+-    """Leave the unit and its note for a language the image lacks.
+-    True when something was queued."""
+-    code = language_code(lang)
+-    if not code or code in IMAGE_LANGUAGES:
+-        return False
+-    state = os.path.join(root, "var", "lib", "raye")
+-    os.makedirs(state, exist_ok=True)
+-    atomic_write(os.path.join(state, "language-pack-pending"), f"{code}\n".encode(), 0o644)
+-    units = os.path.join(root, "etc", "systemd", "system")
+-    wants = os.path.join(units, "multi-user.target.wants")
+-    os.makedirs(wants, exist_ok=True)
+-    atomic_write(os.path.join(units, "raye-language-pack.service"), LANGUAGE_UNIT.encode(), 0o644)
+-    link = os.path.join(wants, "raye-language-pack.service")
+-    if os.path.lexists(link):
+-        os.unlink(link)
+-    os.symlink("/etc/systemd/system/raye-language-pack.service", link)
+-    return True
+-
+-
+ def windows_found(choices, root, esp):
+     """Windows on this PC: the setup app says so; when it says nothing,
+     Windows' boot manager on the new system's EFI partition."""
+@@ -676,12 +570,6 @@ def run():
+     second, _ = clean_layout(read_answer("second-layout"), "")
+     username = gs.value("username")
+     if layout:
+-        write_default_keyboard(root, layout, variant)
+-        # the console keymap cache (/etc/console-setup/cached_*.kmap.gz) is
+-        # what the disk password prompt types with: made again from the new
+-        # file, before the initramfs step copies it into the boot image
+-        if libcalamares.utils.target_env_call(["setupcon", "--force", "--save-only"]) != 0:
+-            libcalamares.utils.warning("setupchoices: the console keymap was not made again")
+         try:
+             where = write_kxkbrc(root, username, layout, variant, second)
+             libcalamares.utils.debug(f"setupchoices: kxkbrc in {where}")
+@@ -694,13 +582,6 @@ def run():
+         set_rtc_local(root, libcalamares.utils.target_env_call)
+         libcalamares.utils.debug("setupchoices: Windows found, clock in local time")
+ 
+-    try:
+-        locale_conf = gs.value("localeConf") or {}
+-        if queue_language_pack(root, locale_conf.get("LANG", "")):
+-            libcalamares.utils.debug("setupchoices: language support queued for the first online boot")
+-    except OSError as e:
+-        libcalamares.utils.warning(f"setupchoices: language support not queued: {e}")
+-
+     try:
+         write_password_hint(root, username, clean_hint(read_answer("password-hint")))
+         write_privacy(root, username, parse_privacy(read_answer("privacy")))
+diff --git a/usr/libexec/raye-disks b/usr/libexec/raye-disks
+index 354f0af..8dabe44 100755
+--- a/usr/libexec/raye-disks
++++ b/usr/libexec/raye-disks
+@@ -15,4 +15,10 @@ from rayedisk_core import report  # noqa: E402
+ from rayedisk_probe import read_machine  # noqa: E402
+ 
+ firmware, disks = read_machine()
+-print(json.dumps(report(firmware, disks), ensure_ascii=False))
++shown = report(firmware, disks)
++# Arch: "Replace this system and keep my files" is not offered. The step that
++# puts the files, the Wi-Fi networks and the apps back is written for Ubuntu.
++for disk in shown["disks"]:
++    for kind in ("options", "refused"):
++        disk[kind] = [entry for entry in disk[kind] if entry["mode"] != "keep"]
++print(json.dumps(shown, ensure_ascii=False))
+diff --git a/usr/libexec/raye-preflight b/usr/libexec/raye-preflight
+index 75ba0e2..42e84b5 100755
+--- a/usr/libexec/raye-preflight
++++ b/usr/libexec/raye-preflight
+@@ -8,7 +8,8 @@
+ #   ntfs-check <device>    the volume is inconsistent and wants chkdsk
+ #   ntfs-busy <device>     something else holds it, or it is a FakeRAID set
+ #   ntfs-unknown <device>  we did not understand this volume
+-#   shared-efi <device>    another system of the same family owns EFI/ubuntu
++#   shared-efi <device>    another system of the same family owns EFI/ubuntu,
++#                          or another Raye on Arch owns EFI/Raye
+ #   linux-hibernated <device>  a swap holding a Linux hibernation image: the
+ #                          system it belongs to must not have its disk touched
+ #
+@@ -74,7 +75,9 @@ lsblk -rnpo PATH,FSTYPE,PARTTYPE | while read -r dev fstype parttype; do
+             if [ "$parttype" = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ]; then
+                 mnt=$(mktemp -d /run/raye-esp.XXXXXX)
+                 if mount -o ro "$dev" "$mnt" 2>/dev/null; then
+-                    [ -f "$mnt/EFI/ubuntu/grub.cfg" ] && echo "shared-efi $dev"
++                    if [ -f "$mnt/EFI/ubuntu/grub.cfg" ] || [ -d "$mnt/EFI/Raye" ]; then
++                        echo "shared-efi $dev"
++                    fi
+                     umount "$mnt"
+                 fi
+                 rmdir "$mnt"

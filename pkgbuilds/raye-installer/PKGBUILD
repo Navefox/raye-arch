@@ -1,0 +1,229 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# Raye Setup: installs the live system on a disk. The pages, the disk job and
+# the scripts are upstream's; the parts below make them work with an archiso
+# image, pacman, mkinitcpio and Arch's GRUB. For the live image only: the
+# last step of an install takes this package out of the new system.
+#
+# Not in this version, because each needs an Arch version of its own first:
+# - disk encryption with a recovery key, and unlocking by the TPM chip: written
+#   for Ubuntu's initramfs. The switch is hidden on the disk page.
+# - "Reinstall and keep my files": puts files, apps and settings back in an
+#   Ubuntu system. The choice is not offered.
+# - Secure Boot: Arch's GRUB is not signed. It has to be off in the firmware.
+# - PCs without UEFI: the live image does not start on them either.
+# - the desktop choice (Hyprland): installs .deb files from the stick.
+# - sign-in with a Raye account, the PIN and the security questions.
+# Not needed on Arch: the jobs for apt's mirrors, graphics drivers, Ubuntu's
+# kernel switch, language packs and console keys, and casper's start-up hooks.
+# The QML module of the pages is in raye-setup-qml. The Rust service is left
+# out too: it only answers questions no page here asks.
+
+pkgname=raye-installer
+pkgver=3.0.2.r85.g787841d
+pkgrel=1
+pkgdesc="Raye Setup: install Raye Linux from the live system"
+arch=('any')
+url="https://github.com/Raye-Linux/installer"
+# The pictures are under the Creative Commons licence.
+license=('GPL-3.0-or-later AND CC-BY-SA-4.0')
+# Most are programs the disk job, the boot loader job and the scripts run.
+depends=('btrfs-progs' 'calamares' 'cryptsetup' 'dosfstools' 'e2fsprogs' 'efibootmgr' 'grub'
+         'kconfig' 'kirigami' 'kwin' 'libnotify' 'mkinitcpio' 'networkmanager' 'ntfs-3g'
+         'ntfsprogs' 'os-prober' 'plasma-nm' 'plasma-workspace' 'procps-ng' 'python'
+         'qt6-declarative' 'raye-setup-qml' 'raye-style' 'rsync' 'sudo' 'util-linux'
+         'xdg-user-dirs' 'xorg-xhost' 'xorg-xwayland')
+optdepends=('orca: the screen reader button'
+            'plasma-keyboard: the on-screen keyboard button'
+            'raye-grub-theme: the look of the boot menu'
+            'raye-theme: the icon of the installer')
+makedepends=('git')
+checkdepends=('desktop-file-utils' 'python-pillow' 'python-pytest' 'python-yaml')
+_commit=787841d3c5f91af7cc0d2c72962ca66b1e8b8818
+# Settings of Raye Setup that are not upstream's own work, or that name
+# something of Ubuntu: written new for Arch, from Calamares' documentation.
+_settings=(bootloader.conf fstab.conf grubcfg.conf initcpio.conf keyboardq.conf machineid.conf
+           mount.conf shellprocess_raye_finish.conf shellprocess_raye_prepare.conf umount.conf
+           unpackfs.conf usersq.conf)
+source=("$pkgname::git+https://github.com/Raye-Linux/installer.git#commit=$_commit"
+        # never offer the stick the live system runs from
+        'archiso-medium.patch'
+        'rayedisk_live.py'
+        # Arch has one GRUB package, not signed, and no debconf
+        'arch-bootloader.patch'
+        # hide what is not in this version; no Ubuntu files in the jobs
+        'arch-pages.patch'
+        # makes an installed system out of the copy of the live one
+        'raye-target'
+        'settings.conf'
+        "${_settings[@]}"
+        'test_archiso_medium.py'
+        'test_arch_settings.py'
+        'test_raye_target.py')
+sha256sums=('SKIP'
+            '8f024c2593907927d2a35a42524f9ba53125ca7bf3856ed5d1ffff0a6ba4220a'
+            '96fa4ee18056fc71550ec75d1444104c15814f1f94ebad04a7b13a4d7e761871'
+            '81507beef0b35517ee2d5cdc8cdccfe2006a1bdcbfafa48ced7ff4f0cf35c6c1'
+            'e4d6f043660313d5a7c8932f79c743705642a02e662ce46224a66bb7822435dc'
+            '6bf70a300e420ae9a28fd39b96edb6197c100c202f20eea0260359bfca6267e4'
+            'bb2bb6c14457a620ea82807994ea24155deb2d59ed1be49ccf499871e3c6b25a'
+            '8ba92561d35bf63c1f57ecd21741caf0fd532dcf82df23b25e04faeb84415996'
+            '0ea01e956bf9b11eeb2042b093f41a4e4811d8e52e97b229d60d4ea0cfa87bfb'
+            '4a4636e07146f377f6f702e4dcf80905dca142c7000a9c71a2f878f45d9e7b9f'
+            '177fbcef3e000d916f8a29970c2fb927678f86fe43e9a2c4629f2a848cd72756'
+            'c396abcb0849fd5d49d02712561b82f7def56e8495d627aca00c6a26b6b594e9'
+            '7afd8b0062fb3d52ad8182669b5ff4dbfd749f11e53048812ca1a6ab2bfec683'
+            '824c305c5921d97e0994468db927fbd0c0619525aea4db8003942b8a0fa9402c'
+            '543c0b2e344bcf5fbf1b95380937f0675b20cc65bc3eb1f994f2f330b430c54d'
+            '677c3f507bbc6e6e3fd22a3587bc6ae98f4b944f3395716142fbed5650fccd47'
+            '291c39977424fde00034a8d734626672022b611d2be7431658f0c4a3e6bbca70'
+            '1f40fa8fe115f4790e187114fb9b5649ec5d943c2777f4f5e66c4ccc12b08fb3'
+            '2bde8ea05000918f6581b11ba40c0d78fae2ba0991f63b7be197df4798528348'
+            '039d0d62ee7b1c3d9fc7c9fa09d3c2391a02a7f625ef733b9a0c3f300dd88a4b'
+            '4c5e51de7264f6940eafa304909917940c1cc94023d965357338a4290a2cb7d0'
+            '4bfc7ae0b53a2cf55d5e907bab7e204258e8c815cc2d5f5904de9a31bff814c6')
+
+pkgver() {
+  cd "$pkgname"
+  local _version
+  _version=$(sed -n '1s/^[^ ]* (\(.*\)) .*$/\1/p' debian/changelog)
+  printf '%s.r%s.g%s' "${_version//[-~]/.}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  cd "$pkgname"
+  # These nine started from calamares-settings-ubuntu. Five have a new version
+  # above, the other four set up Ubuntu's console keys.
+  rm etc/calamares/modules/{fstab,grubcfg,machineid,mount,umount}.conf \
+    etc/calamares/modules/shellprocess_fixconkeys_part{1,2}.conf \
+    usr/libexec/fixconkeys-part{1,2}
+
+  local _patch
+  for _patch in archiso-medium arch-bootloader arch-pages; do
+    patch -Np1 -i "$srcdir/$_patch.patch"
+  done
+  install -m644 -t usr/lib/calamares/modules/rayedisk "$srcdir/rayedisk_live.py"
+  install -m755 -t usr/libexec "$srcdir/raye-target"
+  install -m644 -t etc/calamares "$srcdir/settings.conf"
+  install -m644 -t etc/calamares/modules "${_settings[@]/#/$srcdir/}"
+  install -m644 -t tests "$srcdir"/test_{archiso_medium,arch_settings,raye_target}.py
+}
+
+check() {
+  cd "$pkgname"
+  # Every program an install runs has to come with a package named above.
+  local _program _missing=()
+  for _program in blkid blockdev btrfs busctl chroot cryptsetup dumpe2fs e2fsck efibootmgr \
+      findmnt flock gpgconf grub-install grub-mkconfig hwclock kreadconfig6 kwin_wayland \
+      kwriteconfig6 lsblk mkfs.btrfs mkfs.ext4 mkfs.vfat mkinitcpio notify-send ntfs-3g \
+      ntfs-3g.probe ntfsls ntfsresize os-prober pacman-key partx pkill resize2fs rsync sfdisk \
+      startplasma-wayland sudo swapoff systemd-inhibit udevadm wipefs xdg-user-dir xhost Xwayland; do
+    type -P "$_program" >/dev/null || _missing+=("$_program")
+  done
+  if (( ${#_missing[@]} )); then
+    echo "Not in any dependency: ${_missing[*]}" >&2
+    return 1
+  fi
+
+  # Not run, because it is about something that is not in this package:
+  # - whole files: Ubuntu's steps and the features listed at the top;
+  #   debian/ has the tests of the .deb package;
+  # - in test_branding, test_disk, test_languages and test_signin_setup: the
+  #   place of those steps in Ubuntu's list. test_arch_settings checks ours;
+  # - in test_setupchoices: /etc/default/keyboard, setupcon, language packs;
+  # - in test_session and test_try: casper's start-up hooks.
+  # The page tests in tests/ui run on their own, below.
+  python -B -m pytest -q -p no:cacheprovider tests \
+    --ignore=tests/ui \
+    --ignore=tests/test_bios_grub.py \
+    --ignore=tests/test_desktop_choice.py \
+    --ignore=tests/test_encryption.py \
+    --ignore=tests/test_kernel_switch.py \
+    --ignore=tests/test_mirrors_step.py \
+    --ignore=tests/test_rayedesktop.py \
+    --ignore=tests/test_rayekeep_job.py \
+    --ignore=tests/test_safe_graphics.py \
+    --deselect=tests/test_branding.py::test_desktop_job_runs_after_the_account_and_the_package_lists \
+    --deselect=tests/test_branding.py::test_desktop_page_comes_right_before_the_summary \
+    --deselect=tests/test_branding.py::test_setup_choices_job_runs_after_the_clock_and_the_account \
+    --deselect=tests/test_disk.py::test_nothing_still_asks_for_the_partition_module \
+    --deselect=tests/test_disk.py::test_the_efi_partition_is_not_readable_by_everyone \
+    --deselect=tests/test_disk.py::test_the_first_boot_menu_gets_plain_names \
+    --deselect=tests/test_languages.py::test_image_carries_the_language_support \
+    --deselect=tests/test_setupchoices.py::test_default_keyboard_adds_lines_it_does_not_find \
+    --deselect=tests/test_setupchoices.py::test_default_keyboard_changes_only_layout_and_variant \
+    --deselect=tests/test_setupchoices.py::test_default_keyboard_written_when_missing \
+    --deselect=tests/test_setupchoices.py::test_image_languages_need_nothing \
+    --deselect=tests/test_setupchoices.py::test_job_queues_the_language_from_calamares \
+    --deselect=tests/test_setupchoices.py::test_job_rebuilds_the_console_keymap_for_the_disk_prompt \
+    --deselect=tests/test_setupchoices.py::test_language_support_code \
+    --deselect=tests/test_setupchoices.py::test_other_language_is_queued_for_the_first_online_boot \
+    --deselect=tests/test_setupchoices.py::test_unit_hands_dollars_to_the_shell_not_to_systemd \
+    --deselect=tests/test_signin_setup.py::test_both_pages_are_in_the_sequence_after_the_user_page \
+    -k 'not hook and not casper and not live_initrd and not swap_script and not live_stick and not try_entry and not install_entry and not bare_word and not try_without_its'
+  desktop-file-validate usr/share/applications/raye-install.desktop
+
+  # Loads every page as Calamares would, with stand-ins for its settings.
+  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QML_XHR_ALLOW_FILE_READ=1 \
+    LANG=C.UTF-8 LC_ALL=C.UTF-8 LANGUAGE='' \
+    /usr/lib/qt6/bin/qmltestrunner -silent -input tests/ui -import tests/ui/fakes
+}
+
+package() {
+  cd "$pkgname"
+  local _etc="$pkgdir/etc/calamares" _lib="$pkgdir/usr/lib/raye" _page _path
+
+  # The pages. Those of the steps left out stay behind.
+  install -d "$_etc/branding"
+  cp -r --no-preserve=ownership -t "$_etc/branding" etc/calamares/branding/raye
+  for _page in Account:account Desktop:desktop Questions:questions SignIn:signin; do
+    rm "$_etc/branding/raye/pages/${_page%:*}.qml" "$_etc/branding/raye/raye-${_page#*:}.qml"
+  done
+  install -Dm644 -t "$_etc" etc/calamares/settings.conf
+  install -Dm644 -t "$_etc/modules" "${_settings[@]/#/etc/calamares/modules/}" \
+    etc/calamares/modules/{displaymanager,finishedq,locale,localeq,summaryq,welcomeq}.conf \
+    etc/calamares/modules/notesqml_raye_{device,disk,network,privacy}.conf \
+    etc/calamares/modules/shellprocess_logs.conf
+  # Wi-Fi set up here is kept for the whole system, so the new one has it.
+  install -Dm644 -t "$pkgdir/etc/xdg" etc/xdg/plasma-nm
+
+  # Raye's jobs have a folder of their own: "bootloader" has the name of one
+  # of Calamares' own jobs and is looked for first.
+  install -d "$_lib/calamares/modules"
+  cp -r --no-preserve=ownership -t "$_lib/calamares/modules" \
+    usr/lib/calamares/modules/{bootloader,rayedisk,rayesetupchoices}
+  find "$_lib" -name __pycache__ -prune -exec rm -r {} +
+  install -Dm755 -t "$_lib" \
+    usr/libexec/raye-{cpu-check,disks,install-logs,preflight,setup-private,setup-run,setup-session,target,try-session}
+
+  # "Install Raye Linux" in the Start menu, and the two sessions the live
+  # system can start with: Setup alone, or the desktop with Setup on it.
+  install -Dm755 -t "$pkgdir/usr/bin" usr/bin/raye-install
+  install -Dm644 -t "$pkgdir/usr/share/applications" usr/share/applications/raye-install.desktop
+  install -Dm644 -t "$pkgdir/usr/share/wayland-sessions" usr/share/wayland-sessions/raye-{setup,try}.desktop
+  install -Dm644 -t "$pkgdir/usr/share/raye/setup" usr/share/raye/setup/kwinrc
+  install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" usr/lib/udev/rules.d/90-raye-try.rules
+
+  # Upstream keeps its helper programs in /usr/libexec, which Arch does not
+  # use. Every Raye package installs them in /usr/lib/raye and looks there.
+  grep -rIlZ '/usr/libexec/raye' "$pkgdir" |
+    xargs -0r sed -i 's|/usr/libexec/raye|/usr/lib/raye/raye|g'
+  sed -i 's|/usr/lib/calamares/modules/bootloader|/usr/lib/raye/calamares/modules/bootloader|' \
+    "$_lib/calamares/modules/bootloader/module.desc"
+  sed -i -e 's|resolve().parent.parent$|resolve().parent|' \
+    -e 's|"lib/calamares/modules/rayedisk"|"calamares/modules/rayedisk"|' "$_lib/raye-disks"
+  sed -i 's|/usr/lib/x86_64-linux-gnu/libexec/|/usr/lib/|' "$_lib/raye-setup-session"
+  # files only Ubuntu's stick has
+  sed -i -e '/casper\.log/d' -e '/\/cdrom\//d' "$_lib/raye-install-logs"
+
+  # Stop when something is still looked for in the wrong place. The account
+  # programs are looked for too, and may be missing.
+  ! grep -rIn -e '/usr/libexec' -e 'x86_64-linux-gnu' "$pkgdir"
+  grep -q '"/usr/lib/raye/calamares/modules/bootloader/main.py"' "$_lib/calamares/modules/bootloader/module.desc"
+  grep -Pzoq 'resolve\(\)\.parent\n +/ "calamares/modules/rayedisk"' "$_lib/raye-disks"
+  while read -r _path; do
+    [[ -e $pkgdir$_path || $_path == */raye-accountd || $_path == */raye-signin ]] ||
+      { echo "Not in the package: $_path" >&2; return 1; }
+  done < <(grep -rIohE '/usr/lib/raye/[A-Za-z0-9_./-]*[A-Za-z0-9_]' "$pkgdir" | sort -u)
+}

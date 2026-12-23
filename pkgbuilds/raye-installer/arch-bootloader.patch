@@ -1,0 +1,419 @@
+diff --git a/tests/test_bootloader.py b/tests/test_bootloader.py
+index a56c221..730479b 100644
+--- a/tests/test_bootloader.py
++++ b/tests/test_bootloader.py
+@@ -1,11 +1,12 @@
+ # SPDX-License-Identifier: GPL-3.0-or-later
+-"""Bootloader diagnostics, UEFI NVRAM fallback, package guards, and live-USB guards."""
++"""Bootloader diagnostics, UEFI NVRAM fallback, GRUB guards, and live-USB guards.
++
++The edition of these tests for Arch: one unsigned GRUB package, no shim."""
+ import importlib.util
+ import json
+ import os
+ import pathlib
+ import re
+-import subprocess
+ import sys
+ import types
+ 
+@@ -15,7 +16,6 @@ ROOT = pathlib.Path(__file__).parent.parent
+ BOOTLOADER_DIR = ROOT / "usr/lib/calamares/modules/bootloader"
+ BOOTLOADER_DESC = BOOTLOADER_DIR / "module.desc"
+ BOOTLOADER_MAIN = BOOTLOADER_DIR / "main.py"
+-EFI_ENTRY = ROOT / "usr/libexec/raye-efi-entry"
+ RAYEDISK_DIR = ROOT / "usr/lib/calamares/modules/rayedisk"
+ 
+ 
+@@ -29,7 +29,7 @@ def load_bootloader(gs_values=None, config=None):
+         "grubInstall": "grub-install",
+         "grubMkconfig": "grub-mkconfig",
+         "grubCfg": "/boot/grub/grub.cfg",
+-        "efiBootloaderId": "ubuntu",
++        "efiBootloaderId": "Raye",
+     }
+     if config:
+         cfg.update(config)
+@@ -65,8 +65,7 @@ def load_bootloader(gs_values=None, config=None):
+     return mod, logs, store
+ 
+ 
+-def make_target_root(tmp_path, *, bios=True, uefi=True, shim=True, signed_grub=True,
+-                     grub_bin=True, mkconfig_bin=True):
++def make_target_root(tmp_path, *, bios=True, uefi=True, grub_bin=True, mkconfig_bin=True, efibootmgr=True):
+     root = tmp_path / "target"
+     (root / "boot/grub").mkdir(parents=True)
+     (root / "boot/efi").mkdir(parents=True)
+@@ -89,15 +88,10 @@ def make_target_root(tmp_path, *, bios=True, uefi=True, shim=True, signed_grub=T
+         d = root / "usr/lib/grub/x86_64-efi"
+         d.mkdir(parents=True)
+         (d / "modinfo.sh").write_text("grub_modinfo_platform=efi\n")
+-    if signed_grub:
+-        d = root / "usr/lib/grub/x86_64-efi-signed"
+-        d.mkdir(parents=True)
+-        (d / "grubx64.efi.signed").write_bytes(b"SIGNED_GRUB_BIN")
+-    if shim:
+-        d = root / "usr/lib/shim"
+-        d.mkdir(parents=True)
+-        (d / "shimx64.efi.signed.latest").write_bytes(b"SIGNED_SHIM_BIN")
+-        (d / "mmx64.efi").write_bytes(b"MOKMANAGER_BIN")
++    if efibootmgr:
++        p = root / "usr/bin/efibootmgr"
++        p.parent.mkdir(parents=True, exist_ok=True)
++        p.write_text("#!/bin/sh\n")
+     return root
+ 
+ 
+@@ -214,7 +208,7 @@ def test_uefi_normal_path_runs_once_and_logs_path(tmp_path):
+     assert any("normal" in line.lower() and "nvram" in line.lower() for line in logs["debug"])
+ 
+ 
+-def test_uefi_nvram_failure_retries_removable_and_installs_shim_fallback(tmp_path):
++def test_uefi_nvram_failure_retries_removable(tmp_path):
+     root = make_target_root(tmp_path)
+     mod, logs, _ = load_bootloader(_efi_gs(root, "/dev/sda"))
+     calls = []
+@@ -222,57 +216,43 @@ def test_uefi_nvram_failure_retries_removable_and_installs_shim_fallback(tmp_pat
+     def fake_run(argv):
+         calls.append(list(argv))
+         if argv[0] == "grub-install" and "--no-nvram" not in argv:
+-            return 1, "", "Could not prepare Boot variable: No space left on device\ngrub-install: error: efibootmgr failed to register the boot entry: Input/output error.\n"
+-        if argv[0] == "grub-install" and "--no-nvram" in argv:
+-            # Simulate grub-install --removable creating EFI/BOOT/grub.cfg & BOOTX64.EFI
+-            boot_dir = root / "boot/efi/EFI/BOOT"
+-            boot_dir.mkdir(parents=True, exist_ok=True)
+-            (boot_dir / "BOOTX64.EFI").write_bytes(b"SIGNED_SHIM_BIN")
+-            (boot_dir / "grubx64.efi").write_bytes(b"SIGNED_GRUB_BIN")
+-            (boot_dir / "grub.cfg").write_text("search.fs_uuid fake root\nset prefix=($root)'/grub'\n")
+-            return 0, "", ""
++            return 1, "", "grub-install: error: efibootmgr failed to register the boot entry: Input/output error.\n"
+         return 0, "", ""
+ 
+-    result = mod.run(run_target=fake_run, live_disks=set())
+-    assert result is None
++    assert mod.run(run_target=fake_run, live_disks=set()) is None
+     gi_calls = [c for c in calls if c[0] == "grub-install"]
+     assert len(gi_calls) == 2
+     assert "--no-nvram" in gi_calls[1] and "--removable" in gi_calls[1]
+-    # Fallback path has shim as BOOTX64.EFI + grubx64.efi + mmx64.efi
+-    assert (root / "boot/efi/EFI/BOOT/BOOTX64.EFI").read_bytes() == b"SIGNED_SHIM_BIN"
+-    assert (root / "boot/efi/EFI/BOOT/grubx64.efi").read_bytes() == b"SIGNED_GRUB_BIN"
+-    assert (root / "boot/efi/EFI/BOOT/mmx64.efi").read_bytes() == b"MOKMANAGER_BIN"
+-    # Signed Ubuntu GRUB searches EFI/ubuntu/grub.cfg, so it must also be populated
+-    assert (root / "boot/efi/EFI/ubuntu/grub.cfg").is_file()
+-    assert (root / "boot/efi/EFI/ubuntu/shimx64.efi").read_bytes() == b"SIGNED_SHIM_BIN"
+-    assert (root / "boot/efi/EFI/ubuntu/grubx64.efi").read_bytes() == b"SIGNED_GRUB_BIN"
+-    # Logged primary stderr and fallback path used
+     assert any("efibootmgr failed" in line for line in logs["warning"])
+     assert any("fallback" in line.lower() and "--no-nvram" in line for line in logs["debug"] + logs["warning"])
+ 
+ 
+-def test_uefi_fallback_replaces_unsigned_bootx64_with_shim_when_shim_present(tmp_path):
+-    """Even if grub-install --removable only dropped grubx64 as BOOTX64.EFI,
+-    shim must land at BOOTX64.EFI with grubx64.efi next to it."""
+-    root = make_target_root(tmp_path)
+-    mod, _, _ = load_bootloader(_efi_gs(root, "/dev/sda"))
+-
++def grub_install_writes(root, data=b"RAYE_GRUB"):
+     def fake_run(argv):
+-        if argv[0] == "grub-install" and "--no-nvram" not in argv:
+-            return 1, "", "efibootmgr: Operation not permitted\n"
+-        if argv[0] == "grub-install" and "--no-nvram" in argv:
+-            boot_dir = root / "boot/efi/EFI/BOOT"
+-            boot_dir.mkdir(parents=True, exist_ok=True)
+-            (boot_dir / "BOOTX64.EFI").write_bytes(b"PLAIN_GRUB")
+-            (boot_dir / "grub.cfg").write_text("configfile /grub/grub.cfg\n")
+-            return 0, "", ""
++        if argv[0] == "grub-install":
++            folder = root / "boot/efi/EFI/Raye"
++            folder.mkdir(parents=True, exist_ok=True)
++            (folder / "grubx64.efi").write_bytes(data)
+         return 0, "", ""
++    return fake_run
+ 
+-    result = mod.run(run_target=fake_run, live_disks=set())
+-    assert result is None
+-    assert (root / "boot/efi/EFI/BOOT/BOOTX64.EFI").read_bytes() == b"SIGNED_SHIM_BIN"
+-    assert (root / "boot/efi/EFI/BOOT/grubx64.efi").read_bytes() == b"SIGNED_GRUB_BIN"
+-    assert (root / "boot/efi/EFI/BOOT/mmx64.efi").read_bytes() == b"MOKMANAGER_BIN"
++
++def test_uefi_leaves_a_fallback_on_an_efi_partition_of_its_own(tmp_path):
++    root = make_target_root(tmp_path)
++    mod, _, _ = load_bootloader(_efi_gs(root))
++    assert mod.run(run_target=grub_install_writes(root), live_disks=set()) is None
++    assert (root / "boot/efi/EFI/BOOT/BOOTX64.EFI").read_bytes() == b"RAYE_GRUB"
++
++
++def test_uefi_never_replaces_the_fallback_of_another_system(tmp_path):
++    root = make_target_root(tmp_path)
++    theirs = root / "boot/efi/EFI/Boot/bootx64.efi"   # Windows' own spelling
++    theirs.parent.mkdir(parents=True)
++    theirs.write_bytes(b"WINDOWS")
++    mod, _, _ = load_bootloader(_efi_gs(root))
++    assert mod.run(run_target=grub_install_writes(root), live_disks=set()) is None
++    assert theirs.read_bytes() == b"WINDOWS"
++    assert [p.name for p in (root / "boot/efi/EFI/Boot").iterdir()] == ["bootx64.efi"]
+ 
+ 
+ def test_uefi_both_attempts_fail_reports_both_stderrs(tmp_path):
+@@ -293,7 +273,7 @@ def test_uefi_both_attempts_fail_reports_both_stderrs(tmp_path):
+     assert "fallback error: /boot/efi doesn't look like an EFI partition" in details
+ 
+ 
+-# ---- 4. Missing GRUB / shim package guards ----
++# ---- 4. Missing GRUB package guards ----
+ 
+ def test_bios_missing_grub_pc_bin_fails_with_clear_package_message(tmp_path):
+     root = make_target_root(tmp_path, bios=False)
+@@ -302,7 +282,7 @@ def test_bios_missing_grub_pc_bin_fails_with_clear_package_message(tmp_path):
+     result = mod.run(run_target=lambda argv: (called.append(argv), (0, "", ""))[1], live_disks=set())
+     assert result is not None
+     _, details = result
+-    assert "grub-pc-bin" in details
++    assert "- grub (" in details
+     assert "/usr/lib/grub/i386-pc" in details
+     assert not called
+ 
+@@ -314,19 +294,17 @@ def test_uefi_missing_grub_efi_bin_fails_with_clear_package_message(tmp_path):
+     result = mod.run(run_target=lambda argv: (called.append(argv), (0, "", ""))[1], live_disks=set())
+     assert result is not None
+     _, details = result
+-    assert "grub-efi-amd64-bin" in details
++    assert "- grub (/usr/lib/grub/x86_64-efi" in details
+     assert not called
+ 
+ 
+-def test_uefi_missing_shim_or_signed_grub_fails_with_clear_package_message(tmp_path):
+-    root = make_target_root(tmp_path, shim=False, signed_grub=False)
++def test_uefi_missing_efibootmgr_fails_with_clear_package_message(tmp_path):
++    root = make_target_root(tmp_path, efibootmgr=False)
+     mod, _, _ = load_bootloader(_efi_gs(root, "/dev/sda"))
+     called = []
+     result = mod.run(run_target=lambda argv: (called.append(argv), (0, "", ""))[1], live_disks=set())
+     assert result is not None
+-    _, details = result
+-    assert "shim-signed" in details
+-    assert "grub-efi-amd64-signed" in details
++    assert "efibootmgr" in result[1]
+     assert not called
+ 
+ 
+@@ -427,32 +405,3 @@ def test_rayedisk_picks_ssd_not_usb_when_usb_is_sda_or_sdb(usb_disk, ssd_disk):
+     assert by_node[ssd_disk]["blocked"] == ""
+     usable = [d["node"] for d in rep["disks"] if not d["blocked"]]
+     assert usable == [ssd_disk]
+-
+-
+-def test_raye_efi_entry_logs_efibootmgr_stderr_and_keeps_fallback(tmp_path):
+-    """When NVRAM writes fail, raye-efi-entry logs stderr and still installs EFI/BOOT fallback."""
+-    esp = tmp_path / "boot/efi"
+-    src = esp / "EFI/ubuntu"
+-    src.mkdir(parents=True)
+-    (src / "shimx64.efi").write_bytes(b"SHIM")
+-    (src / "grubx64.efi").write_bytes(b"GRUB")
+-    (src / "mmx64.efi").write_bytes(b"MM")
+-    efi_dir = tmp_path / "sys/firmware/efi"
+-    efi_dir.mkdir(parents=True)
+-    bindir = tmp_path / "bin"
+-    bindir.mkdir()
+-    (bindir / "findmnt").write_text("#!/bin/sh\necho /dev/sda1\n")
+-    (bindir / "lsblk").write_text("#!/bin/sh\ncase \"$*\" in *PARTN*) echo 1;; *PKNAME*) echo sda;; esac\n")
+-    (bindir / "efibootmgr").write_text(
+-        "#!/bin/sh\necho 'Could not prepare Boot variable: No space left on device' >&2\nexit 1\n"
+-    )
+-    for name in ("findmnt", "lsblk", "efibootmgr"):
+-        (bindir / name).chmod(0o755)
+-    env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}",
+-               RAYE_EFI_DIR=str(efi_dir), RAYE_ESP=str(esp))
+-    proc = subprocess.run(["/bin/sh", str(EFI_ENTRY)], env=env, capture_output=True, text=True)
+-    assert proc.returncode == 0
+-    assert "No space left on device" in proc.stderr
+-    assert (esp / "EFI/BOOT/BOOTX64.EFI").read_bytes() == b"SHIM"
+-    assert (esp / "EFI/BOOT/grubx64.efi").read_bytes() == b"GRUB"
+-    assert (esp / "EFI/BOOT/mmx64.efi").read_bytes() == b"MM"
+diff --git a/usr/lib/calamares/modules/bootloader/main.py b/usr/lib/calamares/modules/bootloader/main.py
+index 112c5f0..decff48 100755
+--- a/usr/lib/calamares/modules/bootloader/main.py
++++ b/usr/lib/calamares/modules/bootloader/main.py
+@@ -2,11 +2,13 @@
+ # SPDX-License-Identifier: GPL-3.0-or-later
+ """Raye Linux Calamares bootloader module.
+ 
+-Installs GRUB for UEFI (with Secure Boot shim and automatic --no-nvram
+---removable fallback when firmware refuses NVRAM writes) or legacy BIOS,
+-verifies required target GRUB/shim packages and target disk safety before
+-writing, and surfaces real command stderr in both the session log and error
+-dialog on failure.
++Installs GRUB for UEFI (with automatic --no-nvram --removable fallback when
++firmware refuses NVRAM writes) or legacy BIOS, verifies the target's GRUB
++files and target disk safety before writing, and surfaces real command stderr
++in both the session log and error dialog on failure.
++
++Arch's GRUB is one package and is not signed: there is no shim to install, so
++the installed system needs Secure Boot to be off.
+ """
+ import json
+ import os
+@@ -206,41 +208,27 @@ def get_grub_efi_parameters():
+     return "x86_64-efi", "grubx64.efi", "BOOTX64.EFI"
+ 
+ 
+-def _find_shim_source(root):
+-    """Return path to signed shim binary inside target root, or None."""
+-    shim_dir = pathlib.Path(root) / "usr/lib/shim"
+-    for name in ("shimx64.efi.signed.latest", "shimx64.efi.signed"):
+-        cand = shim_dir / name
+-        if cand.is_file():
+-            return cand
+-    return None
+-
+-
+ def check_target_packages(root, fw_type, efi_target, grub_install_cmd, grub_mkconfig_cmd):
+-    """Verify the target root has the GRUB/shim binaries and modules needed."""
++    """Verify the target root has the GRUB binaries and modules needed."""
+     root_p = pathlib.Path(root)
+     missing = []
+ 
+     if _find_in_target(root_p, grub_install_cmd) is None:
+-        missing.append(f"grub2-common ({grub_install_cmd} not found in target)")
++        missing.append(f"grub ({grub_install_cmd} not found in target)")
+     if _find_in_target(root_p, grub_mkconfig_cmd) is None:
+-        missing.append(f"grub2-common ({grub_mkconfig_cmd} not found in target)")
++        missing.append(f"grub ({grub_mkconfig_cmd} not found in target)")
+ 
+     if fw_type == "efi":
+         mod_dir = root_p / "usr/lib/grub" / efi_target
+-        pkg_bin = "grub-efi-ia32-bin" if efi_target == "i386-efi" else "grub-efi-amd64-bin"
+         if not (mod_dir / "modinfo.sh").is_file():
+-            missing.append(f"{pkg_bin} (/usr/lib/grub/{efi_target}/modinfo.sh missing)")
+-        if efi_target == "x86_64-efi":
+-            signed_grub = root_p / "usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed"
+-            if not signed_grub.is_file():
+-                missing.append("grub-efi-amd64-signed (/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed missing)")
+-            if _find_shim_source(root_p) is None:
+-                missing.append("shim-signed (/usr/lib/shim/shimx64.efi.signed* missing)")
++            missing.append(f"grub (/usr/lib/grub/{efi_target}/modinfo.sh missing)")
++        # grub-install calls it to add the entry to the firmware's menu
++        if _find_in_target(root_p, "efibootmgr") is None:
++            missing.append("efibootmgr (efibootmgr not found in target)")
+     else:
+         mod_dir = root_p / "usr/lib/grub/i386-pc"
+         if not (mod_dir / "modinfo.sh").is_file() or not (mod_dir / "boot.img").is_file():
+-            missing.append("grub-pc-bin (/usr/lib/grub/i386-pc/ modules missing)")
++            missing.append("grub (/usr/lib/grub/i386-pc/ modules missing)")
+ 
+     if missing:
+         detail = (
+@@ -315,35 +303,28 @@ def _find_vfat_file(directory, name):
+     return None
+ 
+ 
+-def ensure_uefi_fallback_files(root, efi_directory, bootloader_id, efi_target, boot_efi_name, grub_efi_name):
+-    """Ensure EFI/BOOT fallback (with shim if installed) and EFI/<id>/grub.cfg exist."""
+-    root_p = pathlib.Path(root)
+-    esp = root_p / efi_directory.lstrip("/")
+-    efi_root = _find_or_make_vfat_dir(esp, "EFI")
+-    boot_dir = _find_or_make_vfat_dir(efi_root, "BOOT")
+-    vendor_dir = _find_or_make_vfat_dir(efi_root, bootloader_id)
+-
+-    if efi_target == "x86_64-efi":
+-        shim_src = _find_shim_source(root_p)
+-        signed_grub = root_p / "usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed"
+-        mm_src = root_p / "usr/lib/shim/mmx64.efi"
+-        if shim_src is not None and signed_grub.is_file():
+-            shutil.copyfile(shim_src, boot_dir / boot_efi_name)
+-            shutil.copyfile(signed_grub, boot_dir / grub_efi_name)
+-            shutil.copyfile(shim_src, vendor_dir / "shimx64.efi")
+-            shutil.copyfile(signed_grub, vendor_dir / grub_efi_name)
+-            if mm_src.is_file():
+-                shutil.copyfile(mm_src, boot_dir / "mmx64.efi")
+-                shutil.copyfile(mm_src, vendor_dir / "mmx64.efi")
+-
+-    # Ubuntu's signed GRUB reads EFI/<bootloader_id>/grub.cfg, while
+-    # grub-install --removable writes EFI/BOOT/grub.cfg. Keep both populated.
+-    boot_cfg = _find_vfat_file(boot_dir, "grub.cfg")
+-    vendor_cfg = _find_vfat_file(vendor_dir, "grub.cfg")
+-    if boot_cfg is not None and vendor_cfg is None:
+-        shutil.copyfile(boot_cfg, vendor_dir / "grub.cfg")
+-    elif vendor_cfg is not None and boot_cfg is None:
+-        shutil.copyfile(vendor_cfg, boot_dir / "grub.cfg")
++def ensure_uefi_fallback(root, efi_directory, bootloader_id, boot_efi_name, grub_efi_name):
++    """Leave a copy of GRUB where firmware looks when it forgot its boot entries.
++
++    Only when nothing is there yet: next to another system that file is the
++    other system's. GRUB carries the place of its files inside, so the copy
++    starts the same menu. A copy that can't be made does not stop the install,
++    the firmware's own entry is already written.
++    """
++    try:
++        esp = pathlib.Path(root) / efi_directory.lstrip("/")
++        efi_root = _find_or_make_vfat_dir(esp, "EFI")
++        boot_dir = _find_or_make_vfat_dir(efi_root, "BOOT")
++        vendor_dir = _find_or_make_vfat_dir(efi_root, bootloader_id)
++        source = _find_vfat_file(vendor_dir, grub_efi_name)
++        if source is None or _find_vfat_file(boot_dir, boot_efi_name) is not None:
++            return False
++        shutil.copyfile(source, boot_dir / boot_efi_name)
++    except OSError as error:
++        libcalamares.utils.warning(f"bootloader: no EFI/BOOT/{boot_efi_name} fallback: {error}")
++        return False
++    libcalamares.utils.debug(f"bootloader: EFI/BOOT/{boot_efi_name} fallback written")
++    return True
+ 
+ 
+ def default_run_target(root):
+@@ -372,13 +353,6 @@ def _log_failure(argv, rc, stdout, stderr):
+     return tail
+ 
+ 
+-def _set_grub_debconf(run_target, device_name, efi=False):
+-    """Record debconf grub install device in target (best-effort)."""
+-    debconf_target = "grub-efi" if efi else "grub-pc"
+-    line = f"grub-pc {debconf_target}/install_devices multiselect {device_name}"
+-    run_target(["sh", "-c", f"printf '%s\\n' {shlex.quote(line)} | debconf-set-selections"])
+-
+-
+ def install_uefi_grub(root, efi_directory, bootloader_id, grub_install_cmd, run_target):
+     efi_target, grub_efi_name, boot_efi_name = get_grub_efi_parameters()
+     esp_host = pathlib.Path(root) / efi_directory.lstrip("/")
+@@ -396,7 +370,7 @@ def install_uefi_grub(root, efi_directory, bootloader_id, grub_install_cmd, run_
+         libcalamares.utils.debug(
+             f"bootloader: UEFI grub-install succeeded via normal NVRAM path ({efi_target}, id={bootloader_id})"
+         )
+-        _set_grub_debconf(run_target, efi_target, efi=True)
++        ensure_uefi_fallback(root, efi_directory, bootloader_id, boot_efi_name, grub_efi_name)
+         return "nvram"
+ 
+     primary_tail = _log_failure(primary_cmd, rc, out, err)
+@@ -415,14 +389,10 @@ def install_uefi_grub(root, efi_directory, bootloader_id, grub_install_cmd, run_
+     ]
+     rc2, out2, err2 = run_target(fallback_cmd)
+     if rc2 == 0:
+-        ensure_uefi_fallback_files(
+-            root, efi_directory, bootloader_id, efi_target, boot_efi_name, grub_efi_name
+-        )
+         libcalamares.utils.warning(
+             f"bootloader: UEFI grub-install succeeded via --no-nvram --removable fallback "
+             f"(EFI/BOOT/{boot_efi_name}; NVRAM write was skipped)"
+         )
+-        _set_grub_debconf(run_target, efi_target, efi=True)
+         return "removable-fallback"
+ 
+     fallback_tail = _log_failure(fallback_cmd, rc2, out2, err2)
+@@ -454,7 +424,6 @@ def install_bios_grub(install_path, grub_install_cmd, run_target):
+         )
+         raise BootloaderError("Bootloader installation error", details)
+     libcalamares.utils.debug(f"bootloader: BIOS grub-install succeeded on {install_path}")
+-    _set_grub_debconf(run_target, install_path, efi=False)
+     return "bios"
+ 
+ 
+@@ -501,7 +470,7 @@ def run(run_target=None, live_disks=None):
+     grub_install_cmd = cfg.get("grubInstall", "grub-install")
+     grub_mkconfig_cmd = cfg.get("grubMkconfig", "grub-mkconfig")
+     grub_cfg = cfg.get("grubCfg", "/boot/grub/grub.cfg")
+-    bootloader_id = cfg.get("efiBootloaderId", "ubuntu")
++    bootloader_id = cfg.get("efiBootloaderId", "Raye")
+ 
+     efi_target, _, _ = get_grub_efi_parameters()
+     runner = run_target or default_run_target(root)

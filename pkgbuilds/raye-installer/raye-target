@@ -1,0 +1,206 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Makes an installed system out of the copy of the live one. Raye Setup runs
+# it, from the live system, on the folder the new system is mounted on.
+#
+#   raye-target prepare <folder>   right after the copy: is it whole, and out
+#                                  with what belongs to the live system
+#   raye-target finish <folder>    before the start-up image is made: the
+#                                  installer leaves, GRUB's settings are done
+#
+# A step the new system does not start without stops the install. The others
+# only leave a line in the log.
+set -uo pipefail
+
+step=${1:-}
+root=${2:-}
+# the tests use folders of their own
+live=${RAYE_LIVE_ROOT:-/run/archiso/airootfs}
+cmdline=${RAYE_CMDLINE:-/proc/cmdline}
+
+say() { echo "raye-target: $*"; }
+fail() { echo "raye-target: $*" >&2; exit 1; }
+inside() { chroot "$root" "$@"; }
+
+# Never the running system, whatever this is called with.
+[[ -n $root && -d $root ]] || fail "no such folder: '$root'"
+root=$(realpath -- "$root")
+[[ $root != / && ! $root -ef / ]] || fail "refusing to change the running system"
+[[ -d $root/usr/lib/modules && -d $root/etc ]] || fail "$root does not hold a system"
+
+# The job that copies takes "some files could not be read" for a success. That
+# is what a worn or badly written stick gives, so the copy is compared here:
+# names, sizes and dates, which takes seconds.
+check_copy() {
+  local list missing
+  [[ -d $live ]] || fail "the system on the stick is gone: $live"
+  list=$(rsync --archive --dry-run --itemize-changes \
+    --exclude=/dev/ --exclude=/proc/ --exclude=/sys/ --exclude=/run/ --exclude=/tmp/ \
+    "$live/" "$root/") || fail "$live could not be read"
+  missing=$(grep '^>f' <<< "$list" | head -n 5)
+  [[ -z $missing ]] || fail "not everything could be read from $live:"$'\n'"$missing"
+}
+
+leave_live_system() {
+  local unit=etc/systemd/system file
+  # what the image adds for the session on the stick
+  for file in etc/sudoers.d/raye-live etc/sddm.conf.d/raye-live.conf \
+      etc/mkinitcpio.conf.d/raye-live.conf \
+      "$unit/multi-user.target.wants/raye-live-user.service" "$unit/raye-live-user.service"; do
+    rm -f -- "$root/$file"
+  done
+  rm -rf -- "$root/usr/lib/raye-live"
+  # That account is made when the stick starts, so the copy has none. This is
+  # for an image that would carry it: it has no password.
+  if grep -q '^raye:' "$root/etc/passwd"; then
+    inside userdel --remove raye || fail "the live account could not be removed"
+  fi
+}
+
+# The image keeps its kernel on the stick and leaves /boot empty.
+put_kernels_in_boot() {
+  local folder name found=0
+  mkdir -p -- "$root/boot" "$root/etc/mkinitcpio.d"
+  for folder in "$root"/usr/lib/modules/*/; do
+    [[ -r $folder/vmlinuz && -r $folder/pkgbase ]] || continue
+    read -r name < "$folder/pkgbase"
+    [[ $name =~ ^[A-Za-z0-9._+-]+$ ]] || continue
+    install -m644 -- "$folder/vmlinuz" "$root/boot/vmlinuz-$name" || fail "no kernel in /boot"
+    # the live image's own preset is replaced by the one mkinitcpio gives
+    # every kernel that is installed
+    sed "s|%PKGBASE%|$name|g" "$root/usr/share/mkinitcpio/hook.preset" \
+      > "$root/etc/mkinitcpio.d/$name.preset" || fail "no preset for $name"
+    found=1
+  done
+  (( found )) || fail "the copy has no kernel"
+}
+
+# Shows the start screen of Raye early. Written so that Arch's own list of
+# hooks stays the one that counts, and so that removing Plymouth breaks nothing.
+show_start_screen() {
+  [[ -e $root/usr/lib/initcpio/install/plymouth ]] || return 0
+  mkdir -p -- "$root/etc/mkinitcpio.conf.d"
+  cat > "$root/etc/mkinitcpio.conf.d/raye-plymouth.conf" <<'EOF'
+# Raye's start screen, right after the hook that starts the system.
+if [[ -e /usr/lib/initcpio/install/plymouth && " ${HOOKS[*]} " != *' plymouth '* ]]; then
+  _raye_hooks=()
+  for _raye_hook in "${HOOKS[@]}"; do
+    _raye_hooks+=("$_raye_hook")
+    [[ $_raye_hook == systemd || $_raye_hook == udev ]] && _raye_hooks+=(plymouth)
+  done
+  HOOKS=("${_raye_hooks[@]}")
+  unset _raye_hook _raye_hooks
+fi
+EOF
+}
+
+# The image knows one language. The language job turns on the person's, but
+# only one it finds in this list.
+list_languages() {
+  local known=$root/usr/share/i18n/SUPPORTED
+  [[ -r $known ]] || { say "no list of languages, English only"; return; }
+  {
+    echo "# The languages of this system: take the # away, then run locale-gen."
+    grep -E '^[A-Za-z]' "$known" | sed 's/^/#/'
+  } > "$root/etc/locale.gen"
+}
+
+# Without a server and Arch's keys no program could be installed or updated.
+set_up_pacman() {
+  local list=$root/etc/pacman.d/mirrorlist
+  if ! grep -Eqs '^[[:space:]]*Server[[:space:]]*=' "$list"; then
+    # Arch's own address: it sends everyone to a server nearby
+    # shellcheck disable=SC2016
+    printf '%s\n' '' '## Arch'\''s own address, sends everyone to a server nearby' \
+      'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' >> "$list"
+  fi
+  # The image has no keys on purpose: the master key must be this system's own.
+  if inside pacman-key --init && inside pacman-key --populate archlinux; then
+    say "Arch's keys are in"
+  else
+    say "Arch's keys could not be added: run pacman-key --init and pacman-key --populate"
+  fi
+  # what it leaves running would keep the disk busy at the end
+  inside gpgconf --homedir /etc/pacman.d/gnupg --kill all
+  return 0
+}
+
+# systemd turns these on at the first start of a system without an identity.
+# The new one has its own by then, so nothing would keep its clock right.
+turn_on_services() {
+  inside systemctl enable systemd-timesyncd.service || say "the clock will not be set from the network"
+}
+
+installer_leaves() {
+  local name gone=()
+  # installed for the installer's sake, but the system starts with them: they
+  # must not look like leftovers to someone who cleans up
+  for name in grub os-prober efibootmgr btrfs-progs dosfstools e2fsprogs; do
+    inside pacman -Qq "$name" >/dev/null 2>&1 && inside pacman -D --asexplicit "$name" >/dev/null
+  done
+  for name in raye-installer calamares mkinitcpio-archiso; do
+    inside pacman -Qq "$name" >/dev/null 2>&1 && gone+=("$name")
+  done
+  (( ${#gone[@]} )) || return 0
+  inside pacman -R --noconfirm "${gone[@]}" || say "the installer could not be removed, it does no harm"
+}
+
+# A console keymap that does not exist is an error at every start.
+check_keymap() {
+  local file=$root/etc/vconsole.conf name
+  name=$(sed -n 's/^KEYMAP=//p' "$file" 2>/dev/null | tail -n 1)
+  [[ -n $name ]] || return 0
+  [[ -n $(find "$root/usr/share/kbd/keymaps" -name "$name.map*" -print -quit 2>/dev/null) ]] && return 0
+  say "no console keymap '$name', using us"
+  sed -i 's/^KEYMAP=.*/KEYMAP=us/' "$file"
+}
+
+add_kernel_word() {
+  local word=$1 file=$2
+  grep -Eq "^GRUB_CMDLINE_LINUX_DEFAULT=.*[ '\"]$word[ '\"]" "$file" ||
+    sed -i -E "s/^(GRUB_CMDLINE_LINUX_DEFAULT=.*)(['\"])[[:space:]]*\$/\1 $word\2/" "$file"
+}
+
+complete_grub() {
+  local file=$root/etc/default/grub word words
+  [[ -f $file ]] || fail "no $file"
+  # GRUB adds "Linux" to this name in its menu
+  if grep -q '^GRUB_DISTRIBUTOR=' "$file"; then
+    sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Raye"/' "$file"
+  else
+    echo 'GRUB_DISTRIBUTOR="Raye"' >> "$file"
+  fi
+  # Calamares adds it too, but only when the program "which" is installed.
+  [[ -x $root/usr/bin/plymouth ]] && add_kernel_word splash "$file"
+  # A PC that needed "safe graphics", or its IOMMU off, to start the stick
+  # needs the same to start the new system.
+  read -ra words < "$cmdline"
+  for word in "${words[@]}"; do
+    case $word in
+      nomodeset|intel_iommu=off|amd_iommu=off|iommu=off|iommu=soft|intremap=off)
+        add_kernel_word "$word" "$file"
+        say "kept from the live system: $word"
+        ;;
+    esac
+  done
+}
+
+case $step in
+  prepare)
+    check_copy
+    leave_live_system
+    put_kernels_in_boot
+    show_start_screen
+    list_languages
+    set_up_pacman
+    turn_on_services
+    ;;
+  finish)
+    check_keymap
+    complete_grub
+    installer_leaves
+    ;;
+  *) fail "usage: raye-target prepare|finish <folder>" ;;
+esac
+exit 0

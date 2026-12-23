@@ -1,0 +1,120 @@
+diff --git a/usr/lib/calamares/modules/bootloader/main.py b/usr/lib/calamares/modules/bootloader/main.py
+index d330a11..112c5f0 100755
+--- a/usr/lib/calamares/modules/bootloader/main.py
++++ b/usr/lib/calamares/modules/bootloader/main.py
+@@ -8,21 +8,30 @@ verifies required target GRUB/shim packages and target disk safety before
+ writing, and surfaces real command stderr in both the session log and error
+ dialog on failure.
+ """
++import json
+ import os
+ import pathlib
+ import re
+ import shlex
+ import shutil
+ import subprocess
++import sys
+ 
+ import libcalamares
+ 
++# How an archiso medium is recognised is shared with the disk job next door.
++sys.path.insert(0, os.path.join(libcalamares.job.working_path, "..", "rayedisk"))
++sys.dont_write_bytecode = True
++
++import rayedisk_live
++
+ LIVE_MOUNTS = (
+     "/cdrom",
+     "/run/live/medium",
+     "/isodevice",
+     "/lib/live/mount/medium",
+     "/usr/lib/live/mount/medium",
++    *sorted(rayedisk_live.MOUNTS),
+ )
+ 
+ MAX_STDERR_LINES = 12
+@@ -105,9 +114,28 @@ def _lsblk_parent_disk(device):
+     return parent_disk_of(device)
+ 
+ 
++def archiso_disks():
++    """The disks an archiso image was started from, mounted or not."""
++    try:
++        proc = subprocess.run(
++            ["lsblk", "--json", "--tree=PATH", "--paths", "--output",
++             "PATH,TYPE,RM,TRAN,LABEL,UUID,PARTUUID,MOUNTPOINTS"],
++            stdout=subprocess.PIPE,
++            stderr=subprocess.DEVNULL,
++            stdin=subprocess.DEVNULL,
++            text=True,
++            errors="replace",
++            timeout=60,
++        )
++        tree = json.loads(proc.stdout).get("blockdevices", [])
++    except (OSError, ValueError, subprocess.SubprocessError):
++        return set()
++    return rayedisk_live.live_disks(tree)
++
++
+ def detect_live_disks():
+     """Return the set of whole-disk device paths backing the live medium."""
+-    disks = set()
++    disks = archiso_disks()
+     for mp in LIVE_MOUNTS:
+         try:
+             proc = subprocess.run(
+diff --git a/usr/lib/calamares/modules/rayedisk/rayedisk_probe.py b/usr/lib/calamares/modules/rayedisk/rayedisk_probe.py
+index afb6971..93108b7 100644
+--- a/usr/lib/calamares/modules/rayedisk/rayedisk_probe.py
++++ b/usr/lib/calamares/modules/rayedisk/rayedisk_probe.py
+@@ -13,6 +13,7 @@ import subprocess
+ 
+ import rayedisk_extras as extras
+ import rayedisk_keep as keep
++import rayedisk_live
+ from rayedisk_core import (ESP_TYPE, HIDDEN_TYPES, LINUX_FS, Refused, btrfs_info, bytes_of_ntfsresize,
+                            ext_info, ext_minimum)
+ 
+@@ -25,7 +26,8 @@ def look_dir():
+     # the tests point it at a folder of their own
+     return os.environ.get("RAYE_LOOK_DIR") or LOOK_DIR
+ 
+-LIVE_MOUNTS = {"/cdrom", "/run/live/medium", "/isodevice", "/lib/live/mount/medium", "/usr/lib/live/mount/medium"}
++LIVE_MOUNTS = {"/cdrom", "/run/live/medium", "/isodevice", "/lib/live/mount/medium",
++               "/usr/lib/live/mount/medium"} | rayedisk_live.MOUNTS
+ # lsblk calls these "disk" too; zram is the live session's own memory
+ NOT_DISKS = ("/dev/zram", "/dev/ram", "/dev/loop")
+ 
+@@ -186,9 +188,12 @@ def _unknown_findings(entry, fstype):
+     return []
+ 
+ 
+-def read_disk(blk, findings, names, run=run_text, look=True):
++def read_disk(blk, findings, names, run=run_text, look=True, started=False):
+     """One disk from lsblk's tree and sfdisk's table.
+ 
++    started: this is the disk Raye was started from, even with nothing of it
++    mounted any more (rayedisk_live).
++
+     What is mounted on the disk and what holds it come from lsblk's whole tree,
+     never only from the partitions sfdisk listed: a table sfdisk cannot read
+     must not hide the stick Raye started from, or a volume that is open.
+@@ -197,7 +202,7 @@ def read_disk(blk, findings, names, run=run_text, look=True):
+     children = blk.get("children") or []
+     below = list(_below(blk))
+     holders = sorted({c["type"] for c in below if c.get("type") != "part"})
+-    live = any(set(_mounts(d)) & LIVE_MOUNTS for d in [blk] + below)
++    live = started or any(set(_mounts(d)) & LIVE_MOUNTS for d in [blk] + below)
+     hardware = hardware_of(node, run)
+ 
+     table = table_of(node, run)
+@@ -379,7 +384,8 @@ def read_machine(run=run_text, look=True):
+     tree = json.loads(text).get("blockdevices", []) if code == 0 and text.strip() else []
+     findings = preflight_findings(run)
+     names = os_names(run) if look else {}
+-    disks = [read_disk(blk, findings, names, run, look) for blk in tree
++    started = rayedisk_live.live_disks(tree)
++    disks = [read_disk(blk, findings, names, run, look, blk["path"] in started) for blk in tree
+              if blk.get("type") == "disk" and int(blk.get("size") or 0) > 0
+              and not blk["path"].startswith(NOT_DISKS)]
+     if look:
