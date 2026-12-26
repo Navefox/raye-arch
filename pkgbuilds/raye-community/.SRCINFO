@@ -1,6 +1,6 @@
 pkgbase = raye-community
 	pkgdesc = Raye Community, the chat of Raye Linux
-	pkgver = 1.0.3.r80.gd08b8c2
+	pkgver = 1.0.4.r90.g5528478
 	pkgrel = 1
 	url = https://github.com/Raye-Linux/community
 	arch = x86_64
@@ -18,7 +18,8 @@ pkgbase = raye-community
 	optdepends = libpulse: sound for new messages without PipeWire
 	optdepends = pipewire: share the screen in calls on Wayland
 	optdepends = raye-account: sign in to the chat with a Raye account
-	source = raye-community::git+https://github.com/Raye-Linux/community.git#commit=d08b8c2e104336ae5f74562efc8ad722d6291a65
+	optdepends = raye-style: the accent colour of the desktop
+	source = raye-community::git+https://github.com/Raye-Linux/community.git#commit=55284785375227f0ad36db600e48bc64454f150e
 	sha256sums = SKIP
 
 pkgname = raye-community

@@ -6,7 +6,7 @@
 # Raye's servers, not on a user's machine.
 
 pkgname=raye-community
-pkgver=1.0.3.r80.gd08b8c2
+pkgver=1.0.4.r90.g5528478
 pkgrel=1
 pkgdesc="Raye Community, the chat of Raye Linux"
 arch=('x86_64')
@@ -19,8 +19,9 @@ checkdepends=('desktop-file-utils' 'python')
 optdepends=('pipewire-audio: sound for new messages'
             'libpulse: sound for new messages without PipeWire'
             'pipewire: share the screen in calls on Wayland'
-            'raye-account: sign in to the chat with a Raye account')
-_commit=d08b8c2e104336ae5f74562efc8ad722d6291a65
+            'raye-account: sign in to the chat with a Raye account'
+            'raye-style: the accent colour of the desktop')
+_commit=55284785375227f0ad36db600e48bc64454f150e
 source=("$pkgname::git+https://github.com/Raye-Linux/community.git#commit=$_commit")
 sha256sums=('SKIP')
 
@@ -52,6 +53,7 @@ check() {
   cd "$pkgname"
   QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input app/tests
   python -I -B app/tests/test_window_fit.py
+  python -I -B app/tests/test_page_accent.py
   desktop-file-validate app/raye-community.desktop
 }
 
@@ -61,7 +63,8 @@ package() {
   # Upstream's CMake file installs the program only. The program looks for
   # its window and its sound at these exact paths.
   cd "$pkgname/app"
-  install -Dm644 -t "$pkgdir/usr/share/raye-community" raye-community.qml navigation.js ping.wav
+  install -Dm644 -t "$pkgdir/usr/share/raye-community" \
+    raye-community.qml {look,navigation}.js ping.wav
   install -Dm644 -t "$pkgdir/usr/share/applications" raye-community.desktop
   install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/256x256/apps" raye-community.png
 }
