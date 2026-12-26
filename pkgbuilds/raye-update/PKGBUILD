@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# Raye Update with pacman in the place of apt. Upstream's program is used as
+# it is; raye-update.py replaces the functions that talk to the package
+# manager. tools/test-raye-update.sh tries it in a throwaway Arch.
+
+pkgname=raye-update
+pkgver=3.0.0alpha4.r62.gd95fdd3
+pkgrel=1
+pkgdesc="Raye Update: updates in the background, installed when the PC restarts"
+arch=('any')
+url="https://github.com/Raye-Linux/update"
+license=('GPL-3.0-or-later')
+depends=('glib2' 'libnotify' 'networkmanager' 'pacman' 'polkit' 'python' 'systemd')
+makedepends=('git')
+optdepends=('fwupd: firmware updates'
+            'plymouth: the progress on the start screen'
+            'snapper: restore points before and after an update')
+_commit=d95fdd3e7010a63ad2ffd19f60731c4ceb7508dc
+source=("$pkgname::git+https://github.com/Raye-Linux/update.git#commit=$_commit"
+        'raye-update.py'
+        'raye-update.hook')
+sha256sums=('SKIP'
+            '562163f6f70f40048b323dd1a801eb12998e482113cf1cc2cae724e5500a6b87'
+            '6eca92cc3299f03e032adec879048108c2d1bfc570782b030ae3b217d3c6cfb4')
+
+pkgver() {
+  cd "$pkgname"
+  printf '%s.r%s.g%s' "$(sed -n '1s/^raye-update (\(.*\)) .*$/\1/p' debian/changelog | tr -d '~-')" \
+    "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  cd "$pkgname"
+  # Raye's helpers are in /usr/lib/raye on Arch, and wheel is the group of the
+  # people who administer the PC.
+  grep -rIlZ '/usr/libexec/' src data | xargs -0r sed -i 's|/usr/libexec/|/usr/lib/raye/|g'
+  sed -i -e 's|isInGroup("sudo")|isInGroup("wheel")|' -e 's|(group sudo)|(group wheel)|' \
+    data/50-raye-update.rules
+  # Started from the USB stick there is nothing to update.
+  sed -i '/^\[Timer\]/i ConditionKernelCommandLine=!archisobasedir\n' data/*.timer
+}
+
+check() {
+  # Stops when upstream renames a function that is replaced here.
+  install -Dm644 "$pkgname/src/raye_update.py" test/raye_update.py
+  install -Dm755 raye-update.py test/raye-update
+  python -B test/raye-update status > /dev/null
+}
+
+package() {
+  local _system="$pkgdir/usr/lib/systemd/system"
+  local _user="$pkgdir/usr/lib/systemd/user"
+  local _target
+  install -Dm755 raye-update.py "$pkgdir/usr/lib/raye/raye-update"
+  install -Dm644 raye-update.hook -t "$pkgdir/usr/share/libalpm/hooks"
+  cd "$pkgname"
+  install -Dm644 src/raye_update.py -t "$pkgdir/usr/lib/raye"
+  install -Dm755 src/raye-update-notify -t "$pkgdir/usr/lib/raye"
+  install -Dm755 src/raye-update -t "$pkgdir/usr/bin"
+  install -Dm644 -t "$_system" data/raye-update.{service,timer} data/raye-update-live@.service \
+    data/raye-update-{install,shutdown-screen,catch-up}.service \
+    data/raye-update-restart.{service,timer}
+  install -Dm644 -t "$_user" data/raye-update-{notify,progress}.{path,service}
+  install -Dm644 data/user-raye-store-autoupdate.service.d-raye-update-pause.conf \
+    "$_user/raye-store-autoupdate.service.d/raye-update-pause.conf"
+  install -Dm644 -t "$pkgdir/usr/share/polkit-1/rules.d" data/50-raye-update.rules
+  install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" data/org.raye.update.policy
+  install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" data/60-raye-update-ac.rules
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" docs/state.md
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE
+
+  # On from the start, as upstream's package does it.
+  install -d "$_system"/{timers,multi-user,system-update,reboot,poweroff,halt}.target.wants \
+    "$_user"/{default,graphical-session}.target.wants
+  ln -s ../raye-update.timer ../raye-update-restart.timer "$_system/timers.target.wants/"
+  ln -s ../raye-update-catch-up.service "$_system/multi-user.target.wants/"
+  ln -s ../raye-update-install.service "$_system/system-update.target.wants/"
+  for _target in reboot poweroff halt; do
+    ln -s ../raye-update-shutdown-screen.service "$_system/$_target.target.wants/"
+  done
+  ln -s ../raye-update-{notify,progress}.path "$_user/default.target.wants/"
+  ln -s ../raye-update-notify.service "$_user/graphical-session.target.wants/"
+}

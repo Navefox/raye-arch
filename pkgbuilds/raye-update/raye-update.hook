@@ -1,0 +1,11 @@
+# After an update from a terminal or an app: when it brought something that
+# only starts with the PC, Settings and the notice ask for a restart.
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = *
+
+[Action]
+Description = Checking whether a restart is due...
+When = PostTransaction
+Exec = /usr/lib/raye/raye-update restart-check
