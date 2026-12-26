@@ -11,7 +11,7 @@ pkgname=('raye-theme' 'raye-icon-theme' 'raye-cursor-theme' 'raye-sound-theme'
          'raye-sddm-theme' 'raye-plymouth-theme' 'raye-grub-theme'
          'raye-desktop-defaults')
 pkgver=1.0.30.r207.g18a7a98
-pkgrel=11
+pkgrel=13
 arch=('any')
 url="https://github.com/Raye-Linux/theme"
 license=('CC-BY-SA-4.0')
@@ -44,6 +44,15 @@ pkgver() {
 }
 
 prepare() {
+  # The live image is a guest there, not a new account to say "Hi" to. It is
+  # known by what mkarchiso puts on the kernel's command line.
+  sed -i 's/\*" boot=casper "\*)/*" archisobasedir="*)/' "$pkgbase/session/raye-first-login.sh"
+  grep -qF '*" archisobasedir="*)' "$pkgbase/session/raye-first-login.sh"
+
+  # What the two looks say about themselves.
+  find "$pkgbase" -path '*look-and-feel*' -name metadata.json \
+    -exec sed -i '/"Description/s/Raye Linux/Raye Arch/' {} +
+
   # Upstream adds the taskbar layout to Plasma's own shell package with a
   # patch. Arch's Plasma is not patched, so only the layout script is taken
   # out of that patch, to be installed inside the Raye looks.
@@ -226,9 +235,10 @@ package_raye-desktop-defaults() {
   install -Dm644 config/gtk-3.0/settings.ini "$pkgdir/etc/xdg/gtk-3.0/settings.ini"
   install -Dm644 config/gtk-4.0/settings.ini "$pkgdir/etc/xdg/gtk-4.0/settings.ini"
 
-  # "About this system" names what this edition is built on and uses the
-  # logo raye-theme installs.
-  sed -i -e 's|^Variant=.*|Variant=Based on Arch Linux|' \
+  # "About this system" names this edition and what it is built on, and uses
+  # the logo raye-theme installs.
+  sed -i -e 's|^Name=.*|Name=Raye Arch|' \
+         -e 's|^Variant=.*|Variant=Based on Arch Linux|' \
          -e 's|^LogoPath=.*|LogoPath=/usr/share/pixmaps/raye-eye.png|' \
     "$pkgdir/etc/xdg/kcm-about-distrorc"
 
