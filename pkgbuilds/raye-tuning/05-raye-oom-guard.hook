@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Keeping this terminal open when the memory runs out...
+When = PreTransaction
+Exec = /usr/bin/sh -c '[ ! -x /usr/lib/raye/raye-oom-guard ] || /usr/lib/raye/raye-oom-guard on || true'

@@ -1,10 +1,11 @@
 pkgbase = raye-tuning
 	pkgdesc = Raye performance tuning: memory, disks, network, games and power
-	pkgver = 1.0.47.r284.g39fb37e
+	pkgver = 1.1.0.dev17.r505.g04a1ebc
 	pkgrel = 1
 	url = https://github.com/Raye-Linux/iso
 	arch = any
 	license = GPL-3.0-or-later
+	checkdepends = python-pytest
 	makedepends = git
 	depends = bash
 	depends = coreutils
@@ -19,18 +20,21 @@ pkgbase = raye-tuning
 	depends = procps-ng
 	depends = python
 	depends = python-gobject
+	depends = raye-helper
 	depends = sed
 	depends = systemd
 	depends = zram-generator
 	optdepends = gamescope: play at a low resolution stretched to the screen (raye-stretch)
 	optdepends = linux-raye: the kernel with BBRv3 and the ADIOS disk scheduler
-	optdepends = scx-scheds: the optional game scheduler
-	optdepends = scx-tools: switch schedulers with raye-scx-mode
+	optdepends = scx-scheds: the scheduler that runs while a game does
 	backup = etc/gamemode.ini
-	backup = etc/scx_loader/config.toml
-	source = raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=39fb37e65f4d381a8421eb456e2c4bd427ea1afa
+	source = raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=04a1ebc1a7efd6d0aa3ba00445a98b20f0e48f3d
 	source = raye-zswap.conf
+	source = 05-raye-oom-guard.hook
+	source = zz-raye-oom-guard.hook
 	sha256sums = SKIP
 	sha256sums = 1a09776ff040d10abc9cbdeedf140096ef095cd83266dd38808fada02f677b91
+	sha256sums = 1d864ea0de095f54e42ae4cd0736d8c6297868a51a2e592e0189b4f40b94e0e0
+	sha256sums = 5baf941826911ba83853cc4e20841a70ec8ad85eaaf8fc717a64629de9e005e5
 
 pkgname = raye-tuning

@@ -5,43 +5,32 @@
 # iso repository: restore points and going back to one, the firewall with
 # private and public networks, notices, the sleep guard, printing to PDF,
 # "Restart to Windows", the boot menu that steps down to simpler graphics when
-# the screen stays black, Chromebook keyboards, what a new account starts with
-# and Firefox's defaults. raye-tuning has the performance half of the same tree.
+# the screen stays black, the repairs a PC makes by itself, Chromebook
+# keyboards, what a new account starts with and Firefox's defaults.
+# raye-tuning has the performance half of the same tree. Both use raye-helper,
+# upstream's small background helpers in one program.
 #
 # Left out, because Arch does it another way: APT and its mirrors, the
 # netplan and initramfs-tools files, the NVIDIA installer and TPM unlocking.
+# Arch's ufw already starts early, and its message bus answers at once for a
+# service that has nothing to do, so upstream's files for those two are not
+# needed either.
 
-pkgname=raye-base
-pkgver=1.0.47.r284.g39fb37e
-pkgrel=8
-pkgdesc="Raye system behaviour: restore points, firewall, notices, printing and defaults"
-arch=('any')
+pkgbase=raye-base
+pkgname=('raye-helper' 'raye-base')
+pkgver=1.1.0.dev17.r505.g04a1ebc
+pkgrel=1
+arch=('x86_64')
 url="https://github.com/Raye-Linux/iso"
 license=('GPL-3.0-or-later')
-depends=('avahi' 'bash' 'bolt' 'btrfs-progs' 'coreutils' 'cups' 'efibootmgr'
-         'flatpak' 'fluidsynth' 'gawk' 'grep' 'iptables' 'kconfig' 'kdialog' 'keyd'
-         'libkscreen' 'libnotify' 'networkmanager' 'nss-mdns' 'polkit' 'procps-ng' 'python'
-         'raye-settings' 'sddm' 'sed' 'snap-pac' 'snapper' 'soundfont-fluid' 'systemd' 'ufw'
-         'util-linux' 'xdg-user-dirs')
-makedepends=('git')
-checkdepends=('desktop-file-utils' 'grub' 'python-pytest')
-optdepends=('grub: the boot menu, its safe graphics and the earlier states'
-            'orca: the screen reader Ctrl+Win+Enter turns on'
-            'os-prober: Windows and other systems in the boot menu'
-            'plymouth: messages on the start screen')
-provides=('update-grub')
-conflicts=('update-grub')
-backup=('etc/default/grub.d/50-raye.cfg' 'etc/default/grub.d/63-raye-amdfix.cfg'
-        'etc/firefox/defaults/pref/raye-defaults.js'
-        'etc/mkinitcpio.conf.d/raye-any-pc.conf'
-        'etc/xdg/kde-mimeapps.list' 'etc/xdg/krunnerrc' 'etc/xdg/spectaclerc'
-        'var/etc/fwupd/fwupd.conf')
-install=raye-base.install
-_commit=39fb37e65f4d381a8421eb456e2c4bd427ea1afa
+makedepends=('cargo' 'git')
+checkdepends=('coreutils' 'desktop-file-utils' 'grub' 'libxkbcommon' 'procps-ng' 'python-pytest')
+_commit=04a1ebc1a7efd6d0aa3ba00445a98b20f0e48f3d
 source=("raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=$_commit"
         'arch.patch'
         'boot-menu.patch'
         'hardware-drivers.patch'
+        'care.patch'
         'raye-any-pc.conf'
         'raye-base-apps.sh'
         'raye-boot-menu'
@@ -49,65 +38,116 @@ source=("raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=$_commit"
         'raye-drivers.service'
         '95-raye-boot-menu.hook'
         '95-raye-graphics-driver.hook'
+        '95-raye-udev-trim.hook'
         '50-raye.preset'
         'test_raye_any_pc.py'
         'test_raye_boot_menu.py'
         'test_raye_drivers.py')
 sha256sums=('SKIP'
-            '1631e9cf6e4c7436b233b20631328219a96f7f9858b5f34d5ffddf01b7e91206'
-            '19c1200e172d9414ecd0f5b32ec418119852bbf87aa56d43565328970dc6167e'
-            '9932792b0151520c0bc2f86ce39a53d088f90927a740ec4eb161bedda9859221'
+            '69173ab30cce5b0de3a652a83ad4a1ee526cb10dcf940f63bbd08653f6de87aa'
+            '914bdd401ce974126e2a1095e6561374ee0e636e50cf3bcf231560ab7fe09089'
+            '1b04bf65cf7c3389ad78dd7eac4eef56d6a3ea448044fe72fd4ec37568c926e0'
+            '0c99b3d4207af4b0d2639bc5ffd2d7a875203e9654a568009a5efac8166392de'
             '71a6021db15262599ad5c097b036cd25eea28563ba4638d5d831e1a706060a9a'
             'da63b9dd7233118c25d15d0f66cd978346877c3eeb7aedb5b0dc5be2b39d85fd'
             '55d11447cf1240d012b24c05a6e61a1e00d5987a55667f7afa66ee9c8fba825e'
-            'f3d7215196352e39e05aa02920d7b05377a80e69523be15db56c524c04b454cd'
-            'b099cb9da19f75a646cd11ec9af916d3129122fd6450bad6a58e74e9d48cde16'
+            '3ab00e96209d6afad6537acee437f0b96edd11d76c7d6b8dc6606d37b51ae0d6'
+            'e4b19b16c039c256ab7122c91bb2ce78c5c32d7c0af1ee31d3316ffbc2cb2e71'
             'ca75171abe699a8ab9feef22d3251e5a596ddabe11c3013b5ee55ec43af0fcf1'
             '08f896f0c7bc403d81bd66d31089999130cb10fab77878b7db08af46d0f898b8'
+            'e2281fc798824cf581a72ea763b1782320b008911a9acf2da7c8c79123ef042f'
             '3a45ebdb98f0d670eedabeac3032d8da726b4a288ae327dc91c949c6ea2343a1'
             '10010efab61f759fcc9efcfb0869e33183c4fd093f228db9c131bd30589d0b6c'
             '68cb3c74313c4f928928bbdd6a71f1b6ea3f3720041a614a02363a55474e06f1'
-            '73b06f84f69ee1cc75a3c93f4cf416fa6ceb75b0d738ba75525284b1c21e3e19')
+            '119b4c9c6a073ede9d2ac6250ff1dc66eb00504736a58b871d4e33cce3edcbcc')
 
 pkgver() {
   cd raye-iso
   local _version
   _version=$(sed -n '1s/^raye-base (\(.*\)) .*$/\1/p' packages/raye-base/debian/changelog)
-  printf '%s.r%s.g%s' "$_version" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+  printf '%s.r%s.g%s' "${_version//[-~]/.}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 
 prepare() {
-  cd raye-iso/packages/raye-base/release
-  patch -p1 -i "$srcdir/arch.patch"
-  patch -p1 -i "$srcdir/boot-menu.patch"
-  patch -p1 -i "$srcdir/hardware-drivers.patch"
+  cd raye-iso/packages/raye-base
+  local _patch
+  for _patch in arch boot-menu hardware-drivers care; do
+    patch -p1 -i "$srcdir/$_patch.patch"
+  done
+  # Upstream keeps its helpers in /usr/libexec, which Arch does not use.
+  grep -rlZ '/usr/libexec/' helpers/src | xargs -0 sed -i 's|/usr/libexec/|/usr/lib/raye/|g'
+}
+
+build() {
+  cd raye-iso/packages/raye-base/helpers
+  export CARGO_HOME="$srcdir/cargo"
+  cargo build --release --frozen
 }
 
 check() {
   cd raye-iso/packages/raye-base
   # The suites do not depend on each other: they run side by side, and one
-  # that fails shows all it said.
+  # that fails shows all it said. Left out are the tests of Debian's package
+  # scripts, and of the parts that are not in here.
+  export CARGO_HOME="$srcdir/cargo"
   {
+    echo 'cargo test --release --frozen --manifest-path helpers/Cargo.toml'
     printf 'python -B -m unittest discover -s release/%s/tests\n' \
-      chromebook cleanup crash firewall lightmode midi network notices print sleep \
+      care chromebook cleanup crash firewall lightmode midi notices print \
       snapshots thunderbolt
+    # Before a sleep the guard has the whole computer write to its disks. A test
+    # does not look at that, and each would wait for all that builds beside it.
+    echo "python -B -c 'import os, unittest; os.sync = lambda: None; unittest.main(None, argv=[\"sleep\", \"discover\", \"-s\", \"release/sleep/tests\"])'"
     printf 'python -B -m pytest -q -p no:cacheprovider %s\n' \
-      release/grub/tests/test_*.py release/{recovery,skel}/tests \
-      release/drivers/tests/test_hw_drivers.py ../../../test_raye_{any_pc,boot_menu,drivers}.py
+      release/boot/tests/test_{after_sign_in_screen,boot_units,flatpak_folder,mounts,wait_gpu}.py \
+      release/drivers/tests/test_{graphics_notice,hw_drivers,hw_notice}.py \
+      release/grub/tests/test_*.py \
+      release/{firefox,identity/tests/test_app_entries.py,kconf_update,memory,network,recovery,skel,xkb} \
+      release/tuning/tests/test_{display_sanity,session_start}.py \
+      ../../../test_raye_{any_pc,boot_menu,drivers}.py
+    echo 'python -B -m pytest -q -p no:cacheprovider release/boot/tests/test_udev_trim.py -k not\ going_back_a_version'
     echo 'python -B -m pytest -q -p no:cacheprovider release/drivers/tests/test_drivers.py -k flatpak'
     printf 'sh release/%s\n' \
       access/tests/test-screen-reader.sh dualboot/tests/test-boot-windows.sh \
       fsck/tests/test-raye-fsck-message.sh grub/tests/test-raye-update-grub.sh \
-      tuning/tests/test-raye-start-if-needed.sh
+      sound/tests/test-microphone.sh tuning/tests/test-raye-start-if-needed.sh
   } | xargs -d '\n' -n 1 -P "$(nproc)" bash -c '
-    if said=$($0 2>&1); then
+    if said=$(eval "$0" 2>&1); then
       echo "ok: $0 ($(grep -E "^Ran |passed" <<< "$said" | tail -n 1))"
     else
       printf "FAILED: %s\n%s\n" "$0" "$said"; exit 1
     fi'
 }
 
-package() {
+package_raye-helper() {
+  pkgdesc="Raye's background helpers in one small program"
+  depends=('gcc-libs' 'glibc')
+  cd raye-iso/packages/raye-base
+  install -Dm755 -t "$pkgdir/usr/lib/raye" helpers/target/release/raye-helper
+  install -Dm644 ../../LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
+
+package_raye-base() {
+  pkgdesc="Raye system behaviour: restore points, repairs, firewall, notices, printing and defaults"
+  arch=('any')
+  depends=('avahi' 'bash' 'bolt' 'btrfs-progs' 'coreutils' 'cups' 'efibootmgr'
+           'flatpak' 'fluidsynth' 'gawk' 'grep' 'iptables' 'kconfig' 'kdialog' 'keyd'
+           'libkscreen' 'libnotify' 'networkmanager' 'nss-mdns' 'polkit' 'procps-ng' 'python'
+           'raye-helper' 'raye-settings' 'sddm' 'sed' 'snap-pac' 'snapper' 'soundfont-fluid' 'systemd' 'ufw'
+           'util-linux' 'xdg-user-dirs')
+  optdepends=('grub: the boot menu, its safe graphics and the earlier states'
+              'orca: the screen reader Ctrl+Win+Enter turns on'
+              'os-prober: Windows and other systems in the boot menu'
+              'plymouth: messages on the start screen')
+  provides=('update-grub')
+  conflicts=('update-grub')
+  backup=('etc/default/grub.d/50-raye.cfg' 'etc/default/grub.d/63-raye-amdfix.cfg'
+          'etc/default/grub.d/65-raye-other-systems.cfg' 'etc/firefox/defaults/pref/raye-defaults.js'
+          'etc/mkinitcpio.conf.d/raye-any-pc.conf'
+          'etc/xdg/kde-mimeapps.list' 'etc/xdg/krunnerrc' 'etc/xdg/spectaclerc'
+          'var/etc/fwupd/fwupd.conf')
+  install=raye-base.install
+
   local _lib="$pkgdir/usr/lib/raye"
   local _system="$pkgdir/usr/lib/systemd/system"
   local _user="$pkgdir/usr/lib/systemd/user"
@@ -129,13 +169,17 @@ package() {
   # after two starts that never reached the desktop, and every system on the PC.
   install -Dm755 -t "$pkgdir/etc/grub.d" grub/{05_raye_boot_picture,09_raye_graphics} \
     grub/{11_raye_safe_graphics,31_raye_menu_wait,32_raye_other_systems}
+  install -Dm755 -t "$_lib/raye-other-systems" grub/other-systems/{probe,os-prober,linux-boot-prober}
+  install -Dm755 -t "$_lib/raye-other-systems/names" grub/other-systems/ls
+  install -Dm644 -t "$pkgdir/etc/default/grub.d" grub/other-systems/65-raye-other-systems.cfg
   install -Dm644 -t "$pkgdir/etc/default/grub.d" grub/50-raye.cfg
   install -Dm644 grub/raye-amdfix.cfg "$pkgdir/etc/default/grub.d/63-raye-amdfix.cfg"
   install -Dm755 -t "$_lib" grub/raye-{amd-dce,graphics-ok,graphics-retry,grub-titles} \
     "$srcdir/raye-boot-menu"
   install -Dm755 grub/raye-update-grub "$pkgdir/usr/bin/update-grub"
   install -Dm644 -t "$_system" grub/raye-{boot-ok,graphics-ok,graphics-trial}.service
-  install -Dm644 -t "$_share/libalpm/hooks" "$srcdir"/95-raye-{boot-menu,graphics-driver}.hook
+  install -Dm644 -t "$_share/libalpm/hooks" \
+    "$srcdir"/95-raye-{boot-menu,graphics-driver,udev-trim}.hook
 
   # NVIDIA's driver on a PC that has such a card, the libraries Flatpak apps
   # need to go with it, and the driver of a Wi-Fi card the kernel has none for.
@@ -145,6 +189,9 @@ package() {
   install -Dm644 -t "$_share/raye/drivers" drivers/raye-modules.index
   install -Dm644 -t "$_share/polkit-1/rules.d" drivers/50-raye-drivers.rules
   install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" drivers/70-raye-hw-drivers.rules
+  # A device without a driver is said once, with what to do about it.
+  install -Dm755 -t "$_lib" drivers/raye-hw-notice
+  install -Dm644 -t "$_user" drivers/raye-hw-notice.service drivers/raye-graphics-notice.{path,service}
 
   # A start-up image that also starts another PC.
   install -Dm644 -t "$pkgdir/etc/mkinitcpio.conf.d" "$srcdir/raye-any-pc.conf"
@@ -163,15 +210,33 @@ package() {
   install -Dm755 -t "$_lib" netwatch/raye-netwatch
   install -Dm644 -t "$_system" netwatch/raye-netwatch.service
 
+  # ModemManager runs on a PC with a modem.
+  install -Dm644 -t "$_system/ModemManager.service.d" network/ModemManager.service.d/raye-with-modem.conf
+  install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" network/72-raye-modem.rules
+
+  # What a PC looks at and repairs by itself, and at every start.
+  local _dir
+  install -Dm644 -t "$_system" care/system/raye-care{,-start-count,-start-repair,-started,-watch@}.service \
+    care/system/raye-care.timer
+  install -Dm644 -t "$_user" care/user/raye-care-session.{path,service,timer}
+  for _dir in care/system/*.d; do install -Dm644 -t "$_system/${_dir##*/}" "$_dir"/*.conf; done
+  for _dir in care/user/*.d; do install -Dm644 -t "$_user/${_dir##*/}" "$_dir"/*.conf; done
+
   # Sleep, start-up and shutdown.
-  install -Dm755 -t "$_lib" sleep/raye-sleep-guard boot/raye-{wait-gpu,greeter-back} \
-    fsck/raye-fsck-message
+  install -Dm755 -t "$_lib" sleep/raye-sleep-guard{,-quick} fsck/raye-fsck-message \
+    boot/raye-{wait-gpu,greeter-back,udev-trim}
   install -Dm755 sleep/raye-sleep-guard.hook "$pkgdir/usr/lib/systemd/system-sleep/raye-sleep-guard"
   install -Dm644 -t "$_system" sleep/raye-sleep-guard.service boot/raye-greeter-back@.service
   install -Dm644 -t "$_user" sleep/raye-sleep-notice.service
   install -Dm644 -t "$_share/raye/sleep-guard" sleep/no-sleep.list
   install -Dm644 boot/logind-raye.conf "$pkgdir/usr/lib/systemd/logind.conf.d/50-raye.conf"
-  local _dir
+  install -Dm644 boot/raye-mounts.conf "$pkgdir/usr/lib/systemd/system.conf.d/50-raye-mounts.conf"
+  install -Dm755 -t "$pkgdir/etc/systemd/system-environment-generators" boot/60-flatpak-system-only
+  local _unit
+  for _unit in accounts-daemon udisks2; do
+    install -Dm644 "boot/after-sign-in-screen/$_unit.conf" \
+      "$_system/$_unit.service.d/50-raye-after-sign-in-screen.conf"
+  done
   # PackageKit's installer must stay out of the restart that belongs to Raye
   # Update: it would find nothing of its own, fail and restart the PC halfway.
   for _dir in boot/{packagekit-offline-update,sddm,user-runtime-dir@}.service.d \
@@ -200,15 +265,25 @@ package() {
 ConditionPathExistsGlob=/etc/keyd/*.conf
 CONF
 
+  # A built-in microphone that only records noise at full gain.
+  install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" sound/91-raye-microphone.rules
+  install -Dm644 -t "$_share/alsa-card-profile/mixer/profile-sets" sound/raye-low-gain-mic.conf
+  install -Dm644 -t "$_share/alsa-card-profile/mixer/paths" sound/raye-input-internal-mic-low-gain.conf
+
   # The weekly clean-up.
   install -Dm755 -t "$_lib" cleanup/raye-cleanup
   install -Dm644 -t "$_system" cleanup/raye-cleanup.{service,timer}
   install -Dm644 -t "$pkgdir/usr/lib/tmpfiles.d" cleanup/raye-cleanup.conf
 
-  # What Raye says by itself: a full disk, a low battery, a crash.
-  install -Dm755 -t "$_lib" notices/raye-notices crash/raye-crash-notice
+  # What Raye says by itself: a full disk, a low battery, a crash, a program
+  # that was closed because the memory ran out.
+  install -Dm755 -t "$_lib" notices/raye-notices crash/raye-crash-notice memory/raye-memory-notice
   install -Dm755 -t "$pkgdir/usr/bin" notices/raye-restart-notice
-  install -Dm644 -t "$_user" notices/raye-notices.{service,timer} crash/raye-crash-notice.service
+  install -Dm644 -t "$_user" notices/raye-notices{,-watch}.service crash/raye-crash-notice.service \
+    memory/raye-memory-notice@.service
+  install -Dm644 -t "$_user/app-.service.d" memory/50-raye-memory-notice.conf
+  install -Dm644 memory/50-raye-memory-notice-scope.conf "$_user/app-.scope.d/50-raye-memory-notice.conf"
+  install -Dm755 -t "$pkgdir/usr/lib/NetworkManager/dispatcher.d" notices/50-raye-connectivity
   install -Dm644 -t "$_xdg" notices/*.notifyrc
   install -Dm644 -t "$_share/raye/crash/locale" crash/locale/*.json
   install -Dm644 crash/raye-pstore.conf "$_system/systemd-pstore.service.d/raye-pstore.conf"
@@ -220,7 +295,7 @@ CONF
   ln -s /run/raye/firefox-low-memory.js "$pkgdir/etc/firefox/defaults/pref/raye-low-memory.js"
   for _dir in system user; do
     install -d "$pkgdir/usr/lib/systemd/$_dir-generators"
-    ln -s ../../raye/raye-light-mode "$pkgdir/usr/lib/systemd/$_dir-generators/raye-light-mode"
+    ln -s ../../raye/raye-helper "$pkgdir/usr/lib/systemd/$_dir-generators/raye-light-mode"
   done
 
   # Print to PDF. A CUPS backend that writes into homes runs as root only
@@ -237,9 +312,10 @@ CONF
   # The desktop: X11 helpers only once X11 runs, a readable size on a screen
   # seen for the first time, the screen reader keys.
   install -Dm755 -t "$_lib" tuning/raye-{start-if-needed,display-sanity} access/raye-screen-reader
-  for _dir in plasma-{gmenudbusmenuproxy,kaccess,xembedsniproxy}.service.d; do
+  for _dir in plasma-{gmenudbusmenuproxy,kaccess,plasmashell,powerdevil,xembedsniproxy}.service.d; do
     install -Dm644 -t "$_user/$_dir" "tuning/user/$_dir"/*.conf
   done
+  install -Dm644 -t "$_user" tuning/user/raye-phone.{service,socket}
   install -Dm755 -t "$_xdg/Xwayland-session.d" xdg/Xwayland-session.d/50-raye-x11-helpers
   install -Dm644 -t "$_xdg/autostart" xdg/autostart/raye-display-sanity.desktop
   install -Dm644 -t "$_share/kglobalaccel" access/org.raye.screen-reader.desktop
@@ -248,8 +324,8 @@ CONF
   install -Dm644 -t "$pkgdir/etc/xkb/symbols" xkb/symbols/raye
   install -Dm644 -t "$pkgdir/etc/xkb/rules" xkb/rules/evdev{,.extras.xml}
 
-  # Clock's alarms need a program at sign-in only once an alarm is set. And
-  # what the image has for virtual machines stays out of a PC's Task Manager.
+  # Clock's alarms need a program at sign-in only once an alarm is set, and
+  # the phone service only once a phone is paired. And what the image has for virtual machines stays out of a PC's Task Manager.
   # Upstream puts other files in place of the packages' own; here a line for
   # the service the session makes of each does the same.
   install -Dm644 /dev/stdin \
@@ -257,6 +333,12 @@ CONF
 [Service]
 ExecStart=
 ExecStart=/usr/lib/raye/raye-start-if-needed kclockd
+CONF
+  install -Dm644 /dev/stdin \
+    "$_user/app-org.kde.kdeconnect.daemon@autostart.service.d/raye-idle.conf" <<'CONF'
+[Service]
+ExecStart=
+ExecStart=/usr/lib/raye/raye-start-if-needed kdeconnect
 CONF
   install -Dm644 /dev/stdin \
     "$_user/app-vmware\x2duser@autostart.service.d/raye-vm-only.conf" <<'CONF'
@@ -270,42 +352,45 @@ CONF
   # Plain names for system tools. pacman lets one package own a file, so
   # they stand in a folder the session looks in first. Without its program
   # an entry stays out of the menu.
-  local _entry
-  for _entry in btrfs-assistant org.kde.{partitionmanager,kwalletmanager,kmenuedit} \
-                org.kde.kdeconnect.{app,sms}; do
-    install -Dm644 -t "$_share/raye/base-entries/applications" "identity/apps/$_entry.desktop"
-  done
+  install -Dm644 -t "$_share/raye/base-entries/applications" identity/apps/*.desktop
   sed -i 's|^Exec=\([^ ]*\)|TryExec=\1\n&|' "$_share"/raye/base-entries/applications/*.desktop
   install -Dm644 -t "$_xdg/plasma-workspace/env" "$srcdir/raye-base-apps.sh"
 
-  # What a new account starts with.
+  # What a new account starts with, and one from an older Raye goes on with.
+  install -Dm644 -t "$_share/kconf_update" kconf_update/raye-taskmanager-pin.{py,upd}
   install -d "$pkgdir/etc/skel"
   cp -r skel/.config skel/.local "$pkgdir/etc/skel/"
   find "$pkgdir/etc/skel" -type d -exec chmod 755 {} +
   find "$pkgdir/etc/skel" -type f -exec chmod 644 {} +
 
   # Upstream keeps its helpers in /usr/libexec, which Arch does not use.
+  # Its image marks a start from the stick with another word than Arch's.
   grep -rIlZ '/usr/libexec/' "$pkgdir" | xargs -0r sed -i 's|/usr/libexec/|/usr/lib/raye/|g'
+  grep -rlZ 'boot=casper' "$pkgdir" | xargs -0r sed -i 's|=!boot=casper$|=!archisobasedir|'
 
   # Upstream's package turns these on when it is installed. Links in /usr/lib
   # do the same here; "systemctl mask" turns one off.
-  install -d "$_system"/{graphical,multi-user,sockets,system-update,timers}.target.wants \
-    "$_user/graphical-session.target.wants"
+  install -d "$_system"/{graphical,multi-user,sockets,sysinit,system-update,timers}.target.wants \
+    "$_user"/{graphical-session,paths}.target.wants
   ln -s ../raye-{snapshots,go-back-at-boot,sleep-guard,netwatch,dualboot,print-to-pdf}.service \
     ../raye-{drivers,flatpak-gl,hw-drivers}.service \
     "$_system/multi-user.target.wants/"
   ln -s ../raye-chromebook-keys.service ../{keyd,ufw,avahi-daemon}.service ../cups.path \
     "$_system/multi-user.target.wants/"
-  ln -s ../raye-graphics-{ok,trial}.service "$_system/graphical.target.wants/"
+  ln -s ../raye-graphics-{ok,trial}.service ../raye-care-started.service \
+    "$_system/graphical.target.wants/"
+  ln -s ../raye-care-start-count.service "$_system/sysinit.target.wants/"
   ln -s ../raye-boot-ok.service "$_system/system-update.target.wants/"
   ln -s ../cups.socket "$_system/sockets.target.wants/"
-  ln -s ../{raye-cleanup,fstrim}.timer "$_system/timers.target.wants/"
-  ln -s ../raye-{chromebook-sound-tip,notices,crash-notice,sleep-notice,light-mode}.service \
-    "$_user/graphical-session.target.wants/"
+  ln -s ../{raye-care,raye-cleanup,fstrim}.timer "$_system/timers.target.wants/"
+  ln -s ../raye-{chromebook-sound-tip,notices,hw-notice,crash-notice,sleep-notice,light-mode}.service \
+    ../raye-care-session.{path,timer} "$_user/graphical-session.target.wants/"
+  ln -s ../raye-graphics-notice.path "$_user/paths.target.wants/"
 
   # The services of other packages, for the image and Raye Setup.
   install -Dm644 -t "$pkgdir/usr/lib/systemd/system-preset" "$srcdir/50-raye.preset"
 
   install -Dm644 ../../../LICENSE "$_share/licenses/$pkgname/LICENSE"
   [[ ! -e $pkgdir/usr/libexec ]]
+  ! grep -rIE 'casper|/usr/libexec' "$pkgdir" --exclude=LICENSE
 }

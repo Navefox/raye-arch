@@ -1,5 +1,7 @@
---- a/chromebook/tests/test_chromebook.py
-+++ b/chromebook/tests/test_chromebook.py
+diff --git a/release/chromebook/tests/test_chromebook.py b/release/chromebook/tests/test_chromebook.py
+index fbd50b4..4bd82f9 100644
+--- a/release/chromebook/tests/test_chromebook.py
++++ b/release/chromebook/tests/test_chromebook.py
 @@ -290,7 +290,8 @@ class Quirks(unittest.TestCase):
          self.assertIn("AttrKeyboardIntegration=internal", text)
          keyd = shutil.which("keyd.rvaiya") or shutil.which("keyd")
@@ -10,8 +12,10 @@
  
  
  class Units(unittest.TestCase):
---- a/cleanup/raye-cleanup
-+++ b/cleanup/raye-cleanup
+diff --git a/release/cleanup/raye-cleanup b/release/cleanup/raye-cleanup
+index 8ce3616..b5e8a94 100755
+--- a/release/cleanup/raye-cleanup
++++ b/release/cleanup/raye-cleanup
 @@ -1,7 +1,6 @@
  #!/usr/bin/python3
  # SPDX-License-Identifier: GPL-3.0-or-later
@@ -76,8 +80,10 @@
          "flatpak": lambda: clean_flatpak(flatpak, apply),
          "coredumps": lambda: clean_coredumps(root, apply, now),
          "thumbnails": lambda: clean_thumbnails(root, apply, now),
---- a/cleanup/tests/test_raye_cleanup.py
-+++ b/cleanup/tests/test_raye_cleanup.py
+diff --git a/release/cleanup/tests/test_raye_cleanup.py b/release/cleanup/tests/test_raye_cleanup.py
+index 3c822b1..9da2580 100644
+--- a/release/cleanup/tests/test_raye_cleanup.py
++++ b/release/cleanup/tests/test_raye_cleanup.py
 @@ -17,8 +17,8 @@ class TestCleanup(unittest.TestCase):
          tmp = tempfile.TemporaryDirectory()
          self.addCleanup(tmp.cleanup)
@@ -152,8 +158,10 @@
  
  
  class TestScan(unittest.TestCase):
---- a/firewall/raye-firewall-setup
-+++ b/firewall/raye-firewall-setup
+diff --git a/release/firewall/raye-firewall-setup b/release/firewall/raye-firewall-setup
+index f4132f4..3d9380e 100755
+--- a/release/firewall/raye-firewall-setup
++++ b/release/firewall/raye-firewall-setup
 @@ -1,5 +1,5 @@
  #!/bin/sh
 -# The firewall, Raye's way. Run by raye-system's postinst.
@@ -187,9 +195,11 @@
          cp "$ours" "$hook.raye-new" && chmod 755 "$hook.raye-new" && mv "$hook.raye-new" "$hook"
      else
          echo "raye-firewall-setup: $hook was changed by hand, left as it is" >&2
---- a/firewall/tests/test_firewall.py
-+++ b/firewall/tests/test_firewall.py
-@@ -246,14 +246,13 @@ class Dispatcher(unittest.TestCase):
+diff --git a/release/firewall/tests/test_firewall.py b/release/firewall/tests/test_firewall.py
+index e65c5f4..cc4ea39 100644
+--- a/release/firewall/tests/test_firewall.py
++++ b/release/firewall/tests/test_firewall.py
+@@ -264,14 +264,13 @@ class Dispatcher(unittest.TestCase):
  class Setup(unittest.TestCase):
      def setUp(self):
          self.root = pathlib.Path(tempfile.mkdtemp())
@@ -206,7 +216,7 @@
  
      def run_setup(self, **env):
          return subprocess.run(["sh", str(SETUP)], env=dict(os.environ, RAYE_ROOT=str(self.root), **env),
-@@ -278,6 +277,7 @@ class Setup(unittest.TestCase):
+@@ -296,6 +295,7 @@ class Setup(unittest.TestCase):
  
      def test_hook_written_by_hand_stays(self):
          (self.root / "etc/ufw/before.init").write_text("#!/bin/sh\n# mine\n")
@@ -214,7 +224,7 @@
          self.run_setup()
          self.assertIn("mine", (self.root / "etc/ufw/before.init").read_text())
  
-@@ -288,12 +288,12 @@ class Setup(unittest.TestCase):
+@@ -306,12 +306,12 @@ class Setup(unittest.TestCase):
          self.assertIn("ENABLED=no", self.conf.read_text())
  
      def test_turned_off_before_the_update_stays_off(self):
@@ -229,19 +239,36 @@
          self.age(self.conf, 30 * 86400 - 60)
          self.run_setup()
          self.assertIn("ENABLED=yes", self.conf.read_text())
---- a/identity/apps/btrfs-assistant.desktop
-+++ b/identity/apps/btrfs-assistant.desktop
-@@ -6,7 +6,7 @@ GenericName=Advanced snapshot settings
- GenericName[fr]=Réglages avancés des instantanés
- Comment=Create, browse and restore system restore points
- Comment[fr]=Créer, parcourir et restaurer les points de restauration du système
+diff --git a/release/identity/apps/btrfs-assistant.desktop b/release/identity/apps/btrfs-assistant.desktop
+index 0167643..a6daf69 100644
+--- a/release/identity/apps/btrfs-assistant.desktop
++++ b/release/identity/apps/btrfs-assistant.desktop
+@@ -28,7 +28,7 @@ Comment[it]=Crea, sfoglia e ripristina i punti di ripristino del sistema
+ Comment[pt_BR]=Crie, navegue e restaure pontos de restauração do sistema
+ Comment[ru]=Создание, просмотр и восстановление точек восстановления системы
+ Comment[uk]=Створення, перегляд і відновлення точок відновлення системи
 -Exec=btrfs-assistant-launcher
 +Exec=btrfs-assistant
  Icon=btrfs-assistant
  Categories=System;Settings;
  Terminal=false
---- a/midi/raye-synth
-+++ b/midi/raye-synth
+diff --git a/release/identity/tests/test_app_entries.py b/release/identity/tests/test_app_entries.py
+index 26b4eaf..e973e51 100644
+--- a/release/identity/tests/test_app_entries.py
++++ b/release/identity/tests/test_app_entries.py
+@@ -20,7 +20,7 @@ HIDDEN = {
+     "org.kde.kwalletmanager.desktop": "kwalletmanager5 %F",
+     "winetricks.desktop": "winetricks --gui",
+     # Settings > Recovery covers it; kept for support from a terminal
+-    "btrfs-assistant.desktop": "btrfs-assistant-launcher",
++    "btrfs-assistant.desktop": "btrfs-assistant",
+     # Raye Synth needs no window; Qsynth's own fails on JACK
+     "org.rncbc.qsynth.desktop": "qsynth",
+     # KDE's key manager: its assistant popped up over the desktop
+diff --git a/release/midi/raye-synth b/release/midi/raye-synth
+index 295a14d..4b0c35a 100755
+--- a/release/midi/raye-synth
++++ b/release/midi/raye-synth
 @@ -15,7 +15,7 @@ CLIENTS=${RAYE_SEQ_CLIENTS:-/proc/asound/seq/clients}
  IDLE=${RAYE_SYNTH_IDLE:-120}
  CHECK=${RAYE_SYNTH_CHECK:-15}
@@ -251,16 +278,20 @@
  
  # Reads the kernel's list of sequencer clients: the input pool of a user
  # client counts every event delivered to it.
---- a/network/90-raye-network.conf
-+++ b/network/90-raye-network.conf
+diff --git a/release/network/90-raye-network.conf b/release/network/90-raye-network.conf
+index b67b01f..e6439dc 100644
+--- a/release/network/90-raye-network.conf
++++ b/release/network/90-raye-network.conf
 @@ -1,4 +1,4 @@
 -# Raye: what the network may tell this PC to do. Ubuntu's own files set
 +# Raye: what the network may tell this PC to do. systemd's own files set
  # rp_filter=2 (loose, so VPNs and two links at once keep working).
  
  # no route changes pushed by another machine on the network
---- a/network/raye-wifi-powersave.conf
-+++ b/network/raye-wifi-powersave.conf
+diff --git a/release/network/raye-wifi-powersave.conf b/release/network/raye-wifi-powersave.conf
+index 794efb4..af6fe43 100644
+--- a/release/network/raye-wifi-powersave.conf
++++ b/release/network/raye-wifi-powersave.conf
 @@ -1,6 +1,5 @@
 -# Wi-Fi power saving off: Ubuntu turns it on everywhere, and some cards
 -# (Intel AX201/AX211 and others) then drop off the network until a restart.
@@ -271,8 +302,10 @@
 +# it back on (raye-power-tune).
  [connection]
  wifi.powersave = 2
---- a/print/raye-print-to-pdf
-+++ b/print/raye-print-to-pdf
+diff --git a/release/print/raye-print-to-pdf b/release/print/raye-print-to-pdf
+index bb817b4..67fdb22 100755
+--- a/release/print/raye-print-to-pdf
++++ b/release/print/raye-print-to-pdf
 @@ -6,7 +6,7 @@ set -u
  
  DONE=${RAYE_PDF_DONE:-/var/lib/raye-desktop/print-to-pdf}
@@ -282,8 +315,10 @@
  PAPER=${RAYE_PAPERSIZE_FILE:-/etc/papersize}
  
  [ -e "$DONE" ] && exit 0
---- a/recovery/raye-earlier-states
-+++ b/recovery/raye-earlier-states
+diff --git a/release/recovery/raye-earlier-states b/release/recovery/raye-earlier-states
+index cb02e11..e376798 100755
+--- a/release/recovery/raye-earlier-states
++++ b/release/recovery/raye-earlier-states
 @@ -1,5 +1,5 @@
  #!/usr/bin/python3 -I
 -# Writes the "Raye Linux, earlier states" submenu of the boot menu: one
@@ -291,20 +326,25 @@
  # entry per restore point. Each starts today's kernel with
  # raye.go-back=N, and raye-go-back-at-boot makes point N the system before
  # the desktop starts. GRUB reads the file at boot (42_raye_earlier_states),
-@@ -17,9 +17,9 @@ import sys
+@@ -17,12 +17,12 @@ import sys
  
  ROOT = os.environ.get("RAYE_EARLIER_ROOT", "")
  LIB = os.environ.get("RAYE_EARLIER_LIB", "/usr/share/grub/grub-mkconfig_lib")
 -TITLES = {"en": "Raye Linux, earlier states", "fr": "Raye Linux, états précédents",
 -          "es": "Raye Linux, estados anteriores", "de": "Raye Linux, frühere Zustände",
--          "pt": "Raye Linux, estados anteriores", "it": "Raye Linux, stati precedenti"}
+-          "pt": "Raye Linux, estados anteriores", "it": "Raye Linux, stati precedenti",
 +TITLES = {"en": "Raye Arch, earlier states", "fr": "Raye Arch, états précédents",
 +          "es": "Raye Arch, estados anteriores", "de": "Raye Arch, frühere Zustände",
-+          "pt": "Raye Arch, estados anteriores", "it": "Raye Arch, stati precedenti"}
++          "pt": "Raye Arch, estados anteriores", "it": "Raye Arch, stati precedenti",
+           # Machine translation (2026-12), please review.
+-          "hu": "Raye Linux, korábbi állapotok", "ru": "Raye Linux, предыдущие состояния",
+-          "uk": "Raye Linux, попередні стани"}
++          "hu": "Raye Arch, korábbi állapotok", "ru": "Raye Arch, предыдущие состояния",
++          "uk": "Raye Arch, попередні стани"}
  # the names Settings gives the points (settings recovery.cpp, its .po)
  WORDS = {
      "en": {"update": "Before installing updates", "daily": "Daily restore point",
-@@ -45,12 +45,12 @@ WORDS = {
+@@ -73,12 +73,12 @@ WORDS = {
  }
  MAX_POINTS = 30
  # one-time words of this boot, never carried into another
@@ -319,7 +359,7 @@
              m = re.search(r"^LANG=\"?([a-z]{2})", f.read(), re.M)
      except OSError:
          m = None
-@@ -77,7 +77,7 @@ def title(point, lang):
+@@ -105,7 +105,7 @@ def title(point, lang):
          return words[maker]
      if maker == "manual" and description:
          return description
@@ -328,7 +368,7 @@
          return words["apt"]
      if description in ("timeline", "boot", ""):
          return words[description]
-@@ -114,11 +114,11 @@ def menu():
+@@ -142,11 +142,11 @@ def menu():
      if not found:
          return ""
      early = command_line()
@@ -343,8 +383,10 @@
      words = " ".join(command_line())
      lang = language()
      body = ["submenu %s --class raye {" % quoted(TITLES[lang])]
---- a/recovery/tests/test_recovery.py
-+++ b/recovery/tests/test_recovery.py
+diff --git a/release/recovery/tests/test_recovery.py b/release/recovery/tests/test_recovery.py
+index e801a75..542390c 100644
+--- a/release/recovery/tests/test_recovery.py
++++ b/release/recovery/tests/test_recovery.py
 @@ -45,7 +45,7 @@ def fakes(tmp_path, snaps):
      (tmp_path / "lib").write_text(FAKE_LIB)
      root = tmp_path / "root"
@@ -395,8 +437,10 @@
      assert entries(text) == [
          "menuentry '2026-11-13 08:00  Point de restauration quotidien'",
          "menuentry '2026-11-12 15:00  Avant l'\\''installation de mises à jour ou d'\\''applications'",
---- a/skel/.config/user-dirs.dirs
-+++ b/skel/.config/user-dirs.dirs
+diff --git a/release/skel/.config/user-dirs.dirs b/release/skel/.config/user-dirs.dirs
+index df2a0a1..3953050 100644
+--- a/release/skel/.config/user-dirs.dirs
++++ b/release/skel/.config/user-dirs.dirs
 @@ -1,4 +1,5 @@
 -# Templates and Public of this account, out of sight. The other folders
 +# Templates, Public and Projects of this account, out of sight. The other folders
@@ -404,8 +448,10 @@
  XDG_TEMPLATES_DIR="$HOME/.local/share/templates"
  XDG_PUBLICSHARE_DIR="$HOME/.local/share/public"
 +XDG_PROJECTS_DIR="$HOME/.local/share/projects"
---- a/skel/.local/share/raye/first-desktop/setup
-+++ b/skel/.local/share/raye/first-desktop/setup
+diff --git a/release/skel/.local/share/raye/first-desktop/setup b/release/skel/.local/share/raye/first-desktop/setup
+index beb9b89..8152b69 100755
+--- a/release/skel/.local/share/raye/first-desktop/setup
++++ b/release/skel/.local/share/raye/first-desktop/setup
 @@ -12,9 +12,9 @@ set -u
  here=$HOME/.local/share/raye/first-desktop
  units=$HOME/.config/systemd/user
@@ -418,8 +464,10 @@
  
  # Done here rather than left to xdg-user-dirs.service (which runs after
  # this one and then finds nothing to do), to know where the desktop is.
---- a/skel/tests/test_first_desktop.py
-+++ b/skel/tests/test_first_desktop.py
+diff --git a/release/skel/tests/test_first_desktop.py b/release/skel/tests/test_first_desktop.py
+index 3feb120..f2b5e46 100644
+--- a/release/skel/tests/test_first_desktop.py
++++ b/release/skel/tests/test_first_desktop.py
 @@ -194,6 +194,7 @@ class SkelTree(unittest.TestCase):
          self.assertEqual(values, {
              "XDG_TEMPLATES_DIR": "$HOME/.local/share/templates",
@@ -428,8 +476,10 @@
          })
  
      def test_system_defaults_are_the_windows_set(self):
---- a/snapshots/raye-snapshots-daily
-+++ b/snapshots/raye-snapshots-daily
+diff --git a/release/snapshots/raye-snapshots-daily b/release/snapshots/raye-snapshots-daily
+index 9506f9b..efc5646 100755
+--- a/release/snapshots/raye-snapshots-daily
++++ b/release/snapshots/raye-snapshots-daily
 @@ -18,7 +18,7 @@ last=$(snapper --no-dbus -c root --csvout list --columns number,date 2>/dev/null
  
  changed() {
@@ -439,8 +489,10 @@
          [ -e "$root$path" ] || continue
          if [ -n "$(find "$root$path" -xdev -newermt "$last" -print -quit 2>/dev/null)" ]; then
              return 0
---- a/snapshots/raye-snapshots-setup
-+++ b/snapshots/raye-snapshots-setup
+diff --git a/release/snapshots/raye-snapshots-setup b/release/snapshots/raye-snapshots-setup
+index 9ffadb3..0aac94d 100755
+--- a/release/snapshots/raye-snapshots-setup
++++ b/release/snapshots/raye-snapshots-setup
 @@ -1,6 +1,6 @@
  #!/bin/sh
 -# Set up snapper for the system on btrfs: apt and Raye Update take a
@@ -459,8 +511,10 @@
  
  if [ ! -e "$root/etc/snapper/configs/root" ]; then
      snapper --no-dbus -c root create-config /
---- a/xdg/kde-mimeapps.list
-+++ b/xdg/kde-mimeapps.list
+diff --git a/release/xdg/kde-mimeapps.list b/release/xdg/kde-mimeapps.list
+index 5d5ed7c..902632c 100644
+--- a/release/xdg/kde-mimeapps.list
++++ b/release/xdg/kde-mimeapps.list
 @@ -10,8 +10,6 @@ text/html=firefox.desktop
  application/xhtml+xml=firefox.desktop
  # "Get" links in search results open the Raye Store

@@ -1,6 +1,8 @@
---- a/grub/09_raye_graphics
-+++ b/grub/09_raye_graphics
-@@ -43,6 +43,15 @@
+diff --git a/release/grub/09_raye_graphics b/release/grub/09_raye_graphics
+index 3da5ca7..28e47aa 100755
+--- a/release/grub/09_raye_graphics
++++ b/release/grub/09_raye_graphics
+@@ -43,6 +43,15 @@ ext2|ext3|ext4|fat) ;;
  *) exit 0 ;;
  esac
  cat <<'GRUB'
@@ -16,7 +18,7 @@
  # the graphics ladder (09_raye_graphics)
  # the last start never reached the desktop: the hidden menu shows this time
  if [ "${raye_gfx_fails}" = 1 ]; then
-@@ -82,11 +91,9 @@
+@@ -82,11 +91,9 @@ else set raye_gfx=
  fi
  # The try is counted when a Raye entry starts, not when the menu is read:
  # starting Windows or the firmware settings twice took the boot screen
@@ -31,7 +33,7 @@
    if [ "${raye_gfx_fails}" = 1 ]; then set raye_gfx_fails=2; else set raye_gfx_fails=1; fi
    if [ "${have_grubenv}" = true ]; then save_env raye_gfx_fails; fi
    if [ -n "${raye_gfx_try}" ]; then
-@@ -95,3 +102,10 @@
+@@ -95,3 +102,10 @@ function recordfail {
    fi
  }
  GRUB
@@ -42,8 +44,10 @@
 +    !inside { next }
 +    $0 == "}" { print "  raye_count_start"; print "  clear"; print; exit }
 +    { print }'
---- a/grub/11_raye_safe_graphics
-+++ b/grub/11_raye_safe_graphics
+diff --git a/release/grub/11_raye_safe_graphics b/release/grub/11_raye_safe_graphics
+index 6a1a5fd..2825db8 100755
+--- a/release/grub/11_raye_safe_graphics
++++ b/release/grub/11_raye_safe_graphics
 @@ -1,5 +1,5 @@
  #!/bin/sh
 -# "Raye Linux (safe graphics)": the normal entry once more, with nomodeset.
@@ -51,7 +55,7 @@
  #
  # Some graphics cards (an AMD RX 550 was the first report) leave the screen
  # black once their driver takes over. With nomodeset the kernel keeps the
-@@ -35,7 +35,7 @@
+@@ -35,7 +35,7 @@ GRUB_CMDLINE_LINUX_DEFAULT=$safe GRUB_DISABLE_RECOVERY=true \
          # the first quoted word is the title, the last one the entry id
          n = split($0, part, q)
          if (n < 5) exit
@@ -60,8 +64,10 @@
          id = part[n - 1]
          sub(/^gnulinux-(simple-)?/, "", id)
          part[n - 1] = "raye-safe-graphics-" id
---- a/grub/31_raye_menu_wait
-+++ b/grub/31_raye_menu_wait
+diff --git a/release/grub/31_raye_menu_wait b/release/grub/31_raye_menu_wait
+index 3f9e421..f7bbb1f 100755
+--- a/release/grub/31_raye_menu_wait
++++ b/release/grub/31_raye_menu_wait
 @@ -1,11 +1,17 @@
  #!/bin/sh
 -# Runs after 30_os-prober. When it finds Windows it opens the hidden menu
@@ -86,8 +92,10 @@
 +set timeout_style=menu
 +if [ "${timeout}" = 0 ]; then set timeout=3; fi
  GRUB
---- a/grub/32_raye_other_systems
-+++ b/grub/32_raye_other_systems
+diff --git a/release/grub/32_raye_other_systems b/release/grub/32_raye_other_systems
+index c0a310b..6efe29d 100755
+--- a/release/grub/32_raye_other_systems
++++ b/release/grub/32_raye_other_systems
 @@ -9,7 +9,7 @@
  # shows the system's own menu, its own kernels and its own options.
  #
@@ -97,7 +105,7 @@
  #   /boot/efi) is not listed; another Raye on another EFI partition is.
  # - A signed shim is preferred: with Secure Boot on, shim checks the
  #   other system's loader the same way the firmware would.
-@@ -77,6 +77,7 @@
+@@ -80,6 +80,7 @@ pretty() { # folder on the EFI partition, the partition's files
                  raye*) echo "Raye Linux" ;;
                  *) echo "Ubuntu" ;;
              esac ;;
@@ -105,9 +113,9 @@
          fedora) echo "Fedora" ;;
          opensuse) echo "openSUSE" ;;
          debian) echo "Debian" ;;
-@@ -111,14 +112,14 @@
-         name=${sub%/}
+@@ -117,14 +118,14 @@ while read -r node type fs uuid label; do
          name=${name##*/}
+         case $name in *[!A-Za-z0-9._-]*) continue ;; esac
          case $name in BOOT|Boot|boot|Microsoft) continue ;; esac
 -        [ "$node" = "$own" ] && [ "$name" = ubuntu ] && continue
 +        [ "$node" = "$own" ] && [ "$name" = Raye ] && continue
@@ -122,8 +130,10 @@
          printf '%s\t%s\t%s\t%s\n' "$uuid" "$name" "$loader" "$title" >> "$found"
      done
  done < "$work/parts"
---- a/grub/50-raye.cfg
-+++ b/grub/50-raye.cfg
+diff --git a/release/grub/50-raye.cfg b/release/grub/50-raye.cfg
+index 4846fe4..84b1c89 100644
+--- a/release/grub/50-raye.cfg
++++ b/release/grub/50-raye.cfg
 @@ -1,13 +1,22 @@
 -# The boot menu stays hidden while starts go well: Raye starts at once.
 -# It shows for 3 seconds by itself after a start that never reached the
@@ -157,23 +167,26 @@
  # No kernel or system text on the screen while the computer starts, shuts
  # down, restarts or installs updates: the Raye screen stays up. Esc on that
  # screen still shows the details.
-@@ -26,4 +35,12 @@
- #                          instead of freezing for good
+@@ -30,4 +39,13 @@ GRUB_DISABLE_OS_PROBER=false
+ #                          it takes the full size as soon as it is shown
  #   $raye_gfx              the graphics ladder (09_raye_graphics): empty, or
  #                          amdgpu.dc=0, or nomodeset, chosen by the boot menu
--GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 systemd.show_status=error vt.global_cursor_default=0 panic=30 \$raye_gfx"
+-GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 systemd.show_status=error vt.global_cursor_default=0 panic=30 systemd.tty.rows.console=25 systemd.tty.columns.console=80 \$raye_gfx"
 +# A word that is there already keeps the value it has.
 +for _raye_word in quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 \
-+    systemd.show_status=error vt.global_cursor_default=0 panic=30 "\$raye_gfx"; do
++    systemd.show_status=error vt.global_cursor_default=0 panic=30 \
++    systemd.tty.rows.console=25 systemd.tty.columns.console=80 "\$raye_gfx"; do
 +  case " $GRUB_CMDLINE_LINUX_DEFAULT " in
 +    *" ${_raye_word%%=*} "* | *" ${_raye_word%%=*}="*) ;;
 +    *) GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT:+$GRUB_CMDLINE_LINUX_DEFAULT }$_raye_word" ;;
 +  esac
 +done
 +unset _raye_word
---- a/grub/raye-graphics-ok
-+++ b/grub/raye-graphics-ok
-@@ -39,6 +39,7 @@
+diff --git a/release/grub/raye-graphics-ok b/release/grub/raye-graphics-ok
+index 5f61405..4a094ed 100755
+--- a/release/grub/raye-graphics-ok
++++ b/release/grub/raye-graphics-ok
+@@ -39,6 +39,7 @@ TRIAL_TRIES=${RAYE_GFX_TRIAL_TRIES:-36}
  CMDLINE=${RAYE_CMDLINE:-/proc/cmdline}
  SEEN=${RAYE_GFX_SEEN:-/run/raye-graphics-ok.seen}
  BOOT=${RAYE_BOOT_DIR:-/boot}
@@ -181,7 +194,7 @@
  DEFAULTS=${RAYE_GRUB_DEFAULTS:-/etc/default}
  AMD_DCE=${RAYE_AMD_DCE:-/usr/libexec/raye-amd-dce}
  UPDATE=${RAYE_SYSTEM_UPDATE:-/system-update}
-@@ -72,9 +73,14 @@
+@@ -75,9 +76,14 @@ users_own_words() {
          grep -q -E '(^|[^[:alnum:]_.])(nomodeset([^[:alnum:]_.]|$)|amdgpu\.dc=)'
  }
  
@@ -198,7 +211,7 @@
  }
  
  arm() {
-@@ -121,7 +127,7 @@
+@@ -124,7 +130,7 @@ case $cmdline in
  *" raye.gfx_try=0 "*) tried=0 ;;
  *" raye.gfx_try=1 "*) tried=1 ;;
  esac
@@ -207,8 +220,10 @@
  # so nothing was tried. The trial waits for the next start.
  if [ -n "$tried" ]; then
      case $cmdline in
---- a/grub/raye-grub-titles
-+++ b/grub/raye-grub-titles
+diff --git a/release/grub/raye-grub-titles b/release/grub/raye-grub-titles
+index 1e3269d..97332c1 100755
+--- a/release/grub/raye-grub-titles
++++ b/release/grub/raye-grub-titles
 @@ -9,6 +9,10 @@
  # recordfail state hang off them) and the classes (the icons of the boot
  # theme) come out byte for byte the same.
@@ -220,7 +235,7 @@
  #   raye-grub-titles [/boot/grub/grub.cfg]
  #
  # Two systems of the same name keep their partition, or there would be no
-@@ -68,6 +72,8 @@
+@@ -68,6 +72,8 @@ function plain(t,   out) {
      gsub(/ \(on \/dev\/[^)]+\)/, "", out)
      # "Windows Boot Manager" is the firmware's words, not a name
      sub(/Windows Boot Manager/, "Windows", out)
@@ -229,7 +244,7 @@
      return out
  }
  
-@@ -85,7 +91,13 @@
+@@ -85,7 +91,13 @@ NR == FNR {
  }
  
  {
@@ -244,8 +259,10 @@
      t = title_of($0)
      if (t == "") { print; next }
      new = plain(t)
---- a/grub/raye-update-grub
-+++ b/grub/raye-update-grub
+diff --git a/release/grub/raye-update-grub b/release/grub/raye-update-grub
+index 262eaf9..d301a12 100755
+--- a/release/grub/raye-update-grub
++++ b/release/grub/raye-update-grub
 @@ -1,23 +1,23 @@
  #!/bin/sh
 -# Raye's update-grub: the real one, then plain names in the menu.
@@ -279,9 +296,82 @@
  
  if [ ! -x "$titles" ]; then
      echo "raye-update-grub: $titles is missing, the menu keeps the names grub wrote" >&2
---- a/grub/tests/test_graphics_ladder.py
-+++ b/grub/tests/test_graphics_ladder.py
-@@ -15,7 +15,12 @@
+diff --git a/release/grub/tests/test-raye-update-grub.sh b/release/grub/tests/test-raye-update-grub.sh
+index cce7a1e..9dd35da 100755
+--- a/release/grub/tests/test-raye-update-grub.sh
++++ b/release/grub/tests/test-raye-update-grub.sh
+@@ -1,5 +1,5 @@
+ #!/bin/sh
+-# Checks release/grub/raye-update-grub: the real update-grub runs first
++# Checks release/grub/raye-update-grub: grub-mkconfig runs first
+ # and unchanged, the title pass runs after, and a title pass that fails
+ # never fails a kernel update.
+ #
+@@ -13,10 +13,10 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/raye-ug.XXXXXX")
+ trap 'rm -r -f -- "$work"' EXIT INT TERM
+ failures=0
+ 
+-mkdir -p "$work/usr/sbin" "$work/usr/libexec" "$work/bin"
++mkdir -p "$work/usr/bin" "$work/usr/libexec"
+ # The script names absolute paths, so run it against a copy pointed at
+ # our stand-ins: that is the whole of what we change.
+-sed -e "s|^real=.*|real=$work/usr/sbin/update-grub.ubuntu|" \
++sed -e "s|^real=.*|real=$work/usr/bin/grub-mkconfig|" \
+     -e "s|^titles=.*|titles=$work/usr/libexec/raye-grub-titles|" \
+     "$script" > "$work/raye-update-grub"
+ 
+@@ -50,20 +50,20 @@ expect() { # name, wanted exit, wanted trace
+ }
+ 
+ # --- both there: the real one, then the titles
+-stub "$work/usr/sbin/update-grub.ubuntu" 0 real
++stub "$work/usr/bin/grub-mkconfig" 0 real
+ stub "$work/usr/libexec/raye-grub-titles" 0 titles
+-check; expect "the real update-grub runs before the title pass" 0 "real 
++check; expect "the real one runs before the title pass" 0 "real -o /boot/grub/grub.cfg
+ titles "
+ 
+ # --- arguments are handed on untouched
+-check -o /boot/grub/grub.cfg
+-expect "the arguments reach the real one" 0 "real -o /boot/grub/grub.cfg
++check -o /boot/grub/other.cfg
++expect "the arguments reach the real one" 0 "real -o /boot/grub/other.cfg
+ titles "
+ 
+ # --- the title pass fails: the update must still succeed, and say so
+ stub "$work/usr/libexec/raye-grub-titles" 1 titles
+ check
+-expect "a failed title pass does not fail the update" 0 "real 
++expect "a failed title pass does not fail the update" 0 "real -o /boot/grub/grub.cfg
+ titles "
+ if grep -q "keeps the names grub wrote" "$work/err"; then
+     echo "ok   and it says so instead of going quiet"
+@@ -72,16 +72,16 @@ else
+ fi
+ 
+ # --- the real one fails: nothing else runs, and the failure shows
+-stub "$work/usr/sbin/update-grub.ubuntu" 2 real
++stub "$work/usr/bin/grub-mkconfig" 2 real
+ stub "$work/usr/libexec/raye-grub-titles" 0 titles
+ check
+-expect "a failed update-grub stops there and fails" 2 "real "
++expect "a failed update-grub stops there and fails" 2 "real -o /boot/grub/grub.cfg"
+ 
+ # --- the title pass is not installed yet
+-stub "$work/usr/sbin/update-grub.ubuntu" 0 real
++stub "$work/usr/bin/grub-mkconfig" 0 real
+ rm -f "$work/usr/libexec/raye-grub-titles"
+ check
+-expect "no title pass: the update still works" 0 "real "
++expect "no title pass: the update still works" 0 "real -o /boot/grub/grub.cfg"
+ 
+ echo
+ if [ "$failures" = 0 ]; then echo "all good"; else echo "$failures failed"; exit 1; fi
+diff --git a/release/grub/tests/test_graphics_ladder.py b/release/grub/tests/test_graphics_ladder.py
+index f59d398..79e695f 100644
+--- a/release/grub/tests/test_graphics_ladder.py
++++ b/release/grub/tests/test_graphics_ladder.py
+@@ -15,7 +15,12 @@ def ladder_code(tmp_path, fs="ext4"):
      probe = tmp_path / "probe"
      probe.write_text(f"#!/bin/sh\necho {fs}\n")
      probe.chmod(0o755)
@@ -295,7 +385,7 @@
                            capture_output=True, text=True, check=True).stdout
  
  
-@@ -42,6 +47,8 @@
+@@ -42,6 +47,8 @@ def run_grub(code, env):
          return all(a for _, a in stack)
  
      def test(expr):
@@ -304,7 +394,7 @@
          m = re.fullmatch(r'\[ -([nz]) "\$\{(\w+)\}" \]', expr)
          if m:
              return bool(env.get(m.group(2), "")) == (m.group(1) == "n")
-@@ -92,12 +99,14 @@
+@@ -92,12 +99,14 @@ def run_grub(code, env):
  
  def start_raye(code, env):
      """GRUB reads its menu, then the Raye entry runs; every Linux entry of
@@ -322,7 +412,7 @@
  
  
  def test_nothing_is_written_where_grub_cannot_save(tmp_path):
-@@ -107,7 +116,7 @@
+@@ -107,7 +116,7 @@ def test_nothing_is_written_where_grub_cannot_save(tmp_path):
  
  def test_two_failed_starts_step_down_and_a_good_one_stays(tmp_path):
      code = ladder_code(tmp_path)
@@ -331,7 +421,7 @@
      levels = []
      for reached_desktop in [False, False, False, False, True, True]:
          start_raye(code, env)
-@@ -121,7 +130,7 @@
+@@ -121,7 +130,7 @@ def test_two_failed_starts_step_down_and_a_good_one_stays(tmp_path):
  
  def test_a_working_desktop_never_steps_down(tmp_path):
      code = ladder_code(tmp_path)
@@ -340,7 +430,7 @@
      for _ in range(10):
          start_raye(code, env)
          assert env["raye_gfx"] == ""
-@@ -174,7 +183,7 @@
+@@ -174,7 +183,7 @@ def test_a_text_console_alone_does_not(tmp_path):
  def test_the_menu_shows_after_a_start_that_never_reached_the_desktop(tmp_path):
      code = ladder_code(tmp_path)
      # what 00_header leaves for a hidden menu
@@ -349,7 +439,7 @@
      start_raye(code, env)
      assert (env["timeout_style"], env["timeout"]) == ("hidden", "0")
      # nobody reached the desktop: the next start shows the menu
-@@ -192,10 +201,20 @@
+@@ -192,10 +201,20 @@ def test_the_menu_shows_after_a_start_that_never_reached_the_desktop(tmp_path):
      assert (env["timeout_style"], env["timeout"]) == ("hidden", "0")
  
  
@@ -372,7 +462,7 @@
      start_raye(code, env)
      assert (env["timeout_style"], env["timeout"]) == ("menu", "5")
  
-@@ -203,25 +222,52 @@
+@@ -203,25 +222,52 @@ def test_a_longer_menu_wait_is_kept(tmp_path):
  WAIT = GRUB / "31_raye_menu_wait"
  
  
@@ -438,7 +528,7 @@
      assert os.access(WAIT, os.X_OK)
      paths = (GRUB.parent.parent / "debian" / "raye-release-paths").read_text()
      assert re.search(r"^raye-system\s+release/grub/31_raye_menu_wait\s+etc/grub.d/31_raye_menu_wait\s*$",
-@@ -231,7 +277,7 @@
+@@ -231,7 +277,7 @@ def test_a_menu_wait_set_by_hand_is_left_alone():
  def test_picking_another_system_counts_no_try(tmp_path):
      # Windows, twice: Raye never started, so its graphics never failed
      code = ladder_code(tmp_path)
@@ -447,7 +537,7 @@
      for _ in range(4):
          run_grub(code, env)
      assert env.get("raye_gfx_fails", "") == ""
-@@ -240,31 +286,29 @@
+@@ -240,31 +286,29 @@ def test_picking_another_system_counts_no_try(tmp_path):
      assert env["raye_gfx_fails"] == "1" and env["raye_gfx"] == ""
  
  
@@ -498,7 +588,7 @@
  
  
  def ladder_levels(tmp_path, env):
-@@ -280,11 +324,11 @@
+@@ -280,11 +324,11 @@ def test_a_newer_amd_card_never_gets_amdgpu_dc_0(tmp_path):
      # amdgpu.dc=0 on an RX 5700 XT (no display without DC): black for good,
      # boot and update screens included (2026-11-20). Level 1 there only
      # takes the boot screen away; level 2 is nomodeset as before.
@@ -512,9 +602,11 @@
 -    levels = ladder_levels(tmp_path, {"have_grubenv": "true", "raye_gfx_amd_dce": "0"})
 +    levels = ladder_levels(tmp_path, {"grubenv": "there", "raye_gfx_amd_dce": "0"})
      assert levels[2] == "plymouth.enable=0"
---- a/grub/tests/test_graphics_trial.py
-+++ b/grub/tests/test_graphics_trial.py
-@@ -21,7 +21,7 @@
+diff --git a/release/grub/tests/test_graphics_trial.py b/release/grub/tests/test_graphics_trial.py
+index 98ed3ae..9551da5 100644
+--- a/release/grub/tests/test_graphics_trial.py
++++ b/release/grub/tests/test_graphics_trial.py
+@@ -21,7 +21,7 @@ PATHS = GRUB.parent.parent / "debian" / "raye-release-paths"
  
  def test_an_armed_trial_starts_level_0_and_is_marked_running(tmp_path):
      code = ladder_code(tmp_path)
@@ -523,7 +615,7 @@
      start_raye(code, env)
      assert env["raye_gfx"] == "raye.gfx_try=0"
      assert env["raye_gfx_trying"] == "1" and "raye_gfx_trying" in env["saved_vars"]
-@@ -31,7 +31,7 @@
+@@ -31,7 +31,7 @@ def test_a_trial_that_never_reached_the_desktop_goes_back(tmp_path):
      # forced restart in the trial start: the menu drops the trial, nomodeset
      # again, and the failed start does not step the ladder down
      code = ladder_code(tmp_path)
@@ -532,7 +624,7 @@
      start_raye(code, env)
      start_raye(code, env)
      assert env["raye_gfx"] == "nomodeset"
-@@ -47,21 +47,21 @@
+@@ -47,21 +47,21 @@ def test_a_trial_that_never_reached_the_desktop_goes_back(tmp_path):
  
  def test_a_level_1_trial_on_an_older_amd_card_keeps_its_driver(tmp_path):
      code = ladder_code(tmp_path)
@@ -557,7 +649,7 @@
      start_raye(code, env)
      assert env["raye_gfx"] == "nomodeset" and "raye_gfx_trying" not in env
  
-@@ -105,7 +105,10 @@
+@@ -105,7 +105,10 @@ def box(tmp_path, grubenv, sessions=None, cmdline="quiet splash", fs="ext4", dce
      boot = tmp_path / "boot"
      boot.mkdir(exist_ok=True)
      for k in kernels:
@@ -569,7 +661,7 @@
      (tmp_path / "grubenv").write_text("# GRUB Environment Block\n" + "".join(f"{k}={v}\n" for k, v in grubenv.items()))
      (tmp_path / "cmdline").write_text(cmdline + "\n")
      (tmp_path / "default").mkdir(exist_ok=True)
-@@ -113,6 +116,7 @@
+@@ -113,6 +116,7 @@ def box(tmp_path, grubenv, sessions=None, cmdline="quiet splash", fs="ext4", dce
      return {"PATH": f"{tmp_path}:/usr/bin:/bin", "LOGINCTL": str(lc),
              "RAYE_GRUBENV": str(tmp_path / "grubenv"), "RAYE_CMDLINE": str(tmp_path / "cmdline"),
              "RAYE_GFX_SEEN": str(tmp_path / "seen"), "RAYE_BOOT_DIR": str(boot),
@@ -577,9 +669,11 @@
              "RAYE_GRUB_DEFAULTS": str(tmp_path / "default"), "RAYE_AMD_DCE": str(tmp_path / "dce"),
              "RAYE_SYSTEM_UPDATE": str(tmp_path / "system-update"), "grub_probe": str(tmp_path / "grub-probe"),
              "RAYE_REBOOT": str(tmp_path / "reboot"), "RAYE_GFX_TRIES": "2", "RAYE_GFX_TRIAL_TRIES": "2",
---- a/grub/tests/test_grub_titles.py
-+++ b/grub/tests/test_grub_titles.py
-@@ -79,6 +79,27 @@
+diff --git a/release/grub/tests/test_grub_titles.py b/release/grub/tests/test_grub_titles.py
+index e00b33e..f2c53b9 100644
+--- a/release/grub/tests/test_grub_titles.py
++++ b/release/grub/tests/test_grub_titles.py
+@@ -79,6 +79,27 @@ def test_raye_is_left_alone():
      assert titles(out) == ["Raye Linux"]
  
  
@@ -607,9 +701,11 @@
  # ------------------------------------------------- two of the same, told apart
  
  
---- a/grub/tests/test_other_systems.py
-+++ b/grub/tests/test_other_systems.py
-@@ -57,8 +57,7 @@
+diff --git a/release/grub/tests/test_other_systems.py b/release/grub/tests/test_other_systems.py
+index 1ebbe7c..d4a37f9 100644
+--- a/release/grub/tests/test_other_systems.py
++++ b/release/grub/tests/test_other_systems.py
+@@ -59,8 +59,7 @@ def entries(text):
      return [l for l in text.splitlines() if l.startswith("menuentry ")]
  
  
@@ -619,7 +715,7 @@
  
  
  def raye_alone():
-@@ -102,13 +101,23 @@
+@@ -104,13 +103,23 @@ def test_another_raye_on_its_own_efi_partition_is_offered_by_name(tmp_path):
               ("/dev/sda4", ESP, "vfat", "CCCC-3333", ""),
               ("/dev/sda5", LINUX, "ext4", "b007", "raye_boot"),
               ("/dev/sda6", LINUX, "btrfs", "r007", "raye")]
@@ -648,9 +744,11 @@
  
  
  def test_a_real_ubuntu_is_named_ubuntu(tmp_path):
---- a/grub/tests/test_quiet_screen.py
-+++ b/grub/tests/test_quiet_screen.py
-@@ -87,71 +87,28 @@
+diff --git a/release/grub/tests/test_quiet_screen.py b/release/grub/tests/test_quiet_screen.py
+index 504a8fc..7e3e01e 100644
+--- a/release/grub/tests/test_quiet_screen.py
++++ b/release/grub/tests/test_quiet_screen.py
+@@ -93,71 +93,28 @@ def test_console_level_after_start():
      assert int(level[3]) <= 3
  
  
@@ -747,78 +845,11 @@
 +    out = subprocess.run(["sh", "-c", '. "$1"; printf %s "$GRUB_DISABLE_BOOTNEXT"', "sh", str(CFG)],
 +                         capture_output=True, text=True, check=True).stdout
 +    assert out == "true"
---- a/grub/tests/test-raye-update-grub.sh
-+++ b/grub/tests/test-raye-update-grub.sh
-@@ -1,5 +1,5 @@
- #!/bin/sh
--# Checks release/grub/raye-update-grub: the real update-grub runs first
-+# Checks release/grub/raye-update-grub: grub-mkconfig runs first
- # and unchanged, the title pass runs after, and a title pass that fails
- # never fails a kernel update.
- #
-@@ -13,10 +13,10 @@
- trap 'rm -r -f -- "$work"' EXIT INT TERM
- failures=0
- 
--mkdir -p "$work/usr/sbin" "$work/usr/libexec" "$work/bin"
-+mkdir -p "$work/usr/bin" "$work/usr/libexec"
- # The script names absolute paths, so run it against a copy pointed at
- # our stand-ins: that is the whole of what we change.
--sed -e "s|^real=.*|real=$work/usr/sbin/update-grub.ubuntu|" \
-+sed -e "s|^real=.*|real=$work/usr/bin/grub-mkconfig|" \
-     -e "s|^titles=.*|titles=$work/usr/libexec/raye-grub-titles|" \
-     "$script" > "$work/raye-update-grub"
- 
-@@ -50,20 +50,20 @@
- }
- 
- # --- both there: the real one, then the titles
--stub "$work/usr/sbin/update-grub.ubuntu" 0 real
-+stub "$work/usr/bin/grub-mkconfig" 0 real
- stub "$work/usr/libexec/raye-grub-titles" 0 titles
--check; expect "the real update-grub runs before the title pass" 0 "real 
-+check; expect "the real one runs before the title pass" 0 "real -o /boot/grub/grub.cfg
- titles "
- 
- # --- arguments are handed on untouched
--check -o /boot/grub/grub.cfg
--expect "the arguments reach the real one" 0 "real -o /boot/grub/grub.cfg
-+check -o /boot/grub/other.cfg
-+expect "the arguments reach the real one" 0 "real -o /boot/grub/other.cfg
- titles "
- 
- # --- the title pass fails: the update must still succeed, and say so
- stub "$work/usr/libexec/raye-grub-titles" 1 titles
- check
--expect "a failed title pass does not fail the update" 0 "real 
-+expect "a failed title pass does not fail the update" 0 "real -o /boot/grub/grub.cfg
- titles "
- if grep -q "keeps the names grub wrote" "$work/err"; then
-     echo "ok   and it says so instead of going quiet"
-@@ -72,16 +72,16 @@
- fi
- 
- # --- the real one fails: nothing else runs, and the failure shows
--stub "$work/usr/sbin/update-grub.ubuntu" 2 real
-+stub "$work/usr/bin/grub-mkconfig" 2 real
- stub "$work/usr/libexec/raye-grub-titles" 0 titles
- check
--expect "a failed update-grub stops there and fails" 2 "real "
-+expect "a failed update-grub stops there and fails" 2 "real -o /boot/grub/grub.cfg"
- 
- # --- the title pass is not installed yet
--stub "$work/usr/sbin/update-grub.ubuntu" 0 real
-+stub "$work/usr/bin/grub-mkconfig" 0 real
- rm -f "$work/usr/libexec/raye-grub-titles"
- check
--expect "no title pass: the update still works" 0 "real "
-+expect "no title pass: the update still works" 0 "real -o /boot/grub/grub.cfg"
- 
- echo
- if [ "$failures" = 0 ]; then echo "all good"; else echo "$failures failed"; exit 1; fi
---- a/grub/tests/test_safe_graphics.py
-+++ b/grub/tests/test_safe_graphics.py
-@@ -36,7 +36,6 @@
+diff --git a/release/grub/tests/test_safe_graphics.py b/release/grub/tests/test_safe_graphics.py
+index a2621d4..c087e5e 100644
+--- a/release/grub/tests/test_safe_graphics.py
++++ b/release/grub/tests/test_safe_graphics.py
+@@ -36,7 +36,6 @@ function gfxmode {
  set linux_gfx_mode=keep
  export linux_gfx_mode
  menuentry 'Raye Linux' --class raye --class gnu-linux --class gnu --class os \$menuentry_id_option 'gnulinux-simple-@ID@' {
@@ -826,7 +857,7 @@
  	load_video
  	gfxmode \$linux_gfx_mode
  	insmod gzio
-@@ -82,11 +81,11 @@
+@@ -82,11 +81,11 @@ def linux_words(out):
  def test_one_entry_with_its_own_title_and_id(tmp_path):
      out = run(tmp_path)
      assert entries(out) == [
@@ -840,7 +871,7 @@
      assert "gnulinux-simple" not in out
      assert out.rstrip("\n").splitlines()[-1] == "}"
  
-@@ -156,8 +155,6 @@
+@@ -156,8 +155,6 @@ def test_the_menu_is_hidden_while_starts_go_well():
      # (test_graphics_ladder), so nobody has to hold a key at the right moment
      assert grub_setting("GRUB_TIMEOUT_STYLE") == "hidden"
      assert grub_setting("GRUB_TIMEOUT") == "0"

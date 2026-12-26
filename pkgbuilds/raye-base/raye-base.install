@@ -10,3 +10,8 @@ post_install() {
 post_upgrade() {
   /usr/lib/raye/raye-firewall-setup || true
 }
+
+pre_remove() {
+  # the shorter copies of device rules in /etc/udev/rules.d
+  /usr/lib/raye/raye-udev-trim remove || true
+}

@@ -16,21 +16,34 @@
 #   raye-drivers --files FOLDER   from the packages in this folder, without a
 #                                 network (Raye Setup)
 #
-# Exit 75 means "try again later" (no network yet).
+# Exit 75 means "try again later" (no network yet): the service does, a minute
+# later. Anything else that fails waits for the next start. What stands in the
+# way goes to drivers-problem, and raye-hw-notice tells the person.
 set -u
 state=${RAYE_DRIVERS_STATE:-/var/lib/raye}
 sys=${RAYE_SYS:-/sys}
 done_file=$state/drivers-done
 hardware_file=$state/drivers-hardware
+# why the NVIDIA card has no driver of its own yet, and the start it was
+# written in: offline, missing (no repository has it yet), failed, old (NVIDIA
+# dropped the card), restart (it is in, and works after a restart)
+problem_file=$state/drivers-problem
+# another program can hold pacman at the same start: how many seconds to wait
+lock=${RAYE_PACMAN_LOCK:-/var/lib/pacman/db.lck}
+patience=${RAYE_PATIENCE:-600}
 driver=raye-nvidia
 mode=${1:-}
 
-# the graphics cards of this PC, "vendor:device" one per line, sorted
+# the graphics cards of this PC, "vendor:device" one per line, sorted; with
+# "driven" without those given to a virtual machine
 cards() {
     for dev in "$sys"/bus/pci/devices/*; do
         [ -r "$dev/class" ] || continue
         read -r class < "$dev/class" || continue
         case $class in 0x03*) ;; *) continue ;; esac
+        if [ "${1:-}" = driven ]; then
+            case $(readlink "$dev/driver") in */vfio-pci) continue ;; esac
+        fi
         read -r vendor < "$dev/vendor" 2>/dev/null || continue
         read -r device < "$dev/device" 2>/dev/null || continue
         echo "$vendor:$device"
@@ -49,7 +62,7 @@ cards_changed() {
 # linux-raye-nvidia-open compares this with NVIDIA's own list. Older cards
 # stay on the open driver of the kernel.
 card_with_driver() {
-    for card in $(cards); do
+    for card in $(cards driven); do
         case $card in
             0x10de:0x[0-9a-f][0-9a-f][0-9a-f][0-9a-f])
                 [ $((${card#*:})) -ge $((0x1e00)) ] && return 0 ;;
@@ -57,6 +70,8 @@ card_with_driver() {
     done
     return 1
 }
+
+older_card() { cards driven | grep -q '^0x10de:'; }
 
 # any package with NVIDIA's modules, whichever kernel they are for
 driver_installed() { pacman -T NVIDIA-MODULE >/dev/null 2>&1; }
@@ -72,10 +87,37 @@ changed=
 cards_changed && changed=yes
 if [ -z "$mode" ] && [ -z "$changed" ] && [ -e "$done_file" ]; then exit 0; fi
 
-finish() { mkdir -p "$state"; echo "$1" > "$done_file"; record_cards; echo "raye-drivers: $1"; exit 0; }
+# what the person has to know
+tell() {
+    mkdir -p "$state" &&
+        { echo "$1"; cat /proc/sys/kernel/random/boot_id; } > "$problem_file.new" &&
+        mv "$problem_file.new" "$problem_file"
+}
+
+# finish <what was done> [what to tell]
+finish() {
+    mkdir -p "$state"
+    echo "$1" > "$done_file"
+    record_cards
+    rm -f "$problem_file"
+    [ -z "${2:-}" ] || tell "$2"
+    echo "raye-drivers: $1"
+    exit 0
+}
 
 driver_installed && finish "kept the installed NVIDIA driver"
-card_with_driver || finish "nothing to install"
+if ! card_with_driver; then
+    older_card && finish "nothing to install" old
+    finish "nothing to install"
+fi
+
+# pacman gives up at once when it is in use
+wait_for_pacman() {
+    while [ -e "$lock" ] && [ "$patience" -gt 0 ]; do
+        sleep 1
+        patience=$((patience - 1))
+    done
+}
 
 if [ "$mode" = --files ]; then
     set -- "${2:?a folder}"/*.pkg.tar.zst
@@ -89,12 +131,26 @@ if [ "$mode" = --files ]; then
     finish "installed $driver"
 fi
 
-getent hosts geo.mirror.pkgbuild.com >/dev/null 2>&1 || exit 75
-pacman -Sy >/dev/null || exit 75
+online() { getent hosts geo.mirror.pkgbuild.com >/dev/null 2>&1; }
+later() { tell offline; exit 75; }
+# online, so a minute more would not help: the next start looks again
+failed() { echo "raye-drivers: $1" >&2; tell failed; exit 1; }
+
+online || later
+wait_for_pacman
+if ! pacman -Sy >/dev/null; then
+    online || later
+    failed "the package lists could not be read"
+fi
 if ! pacman -Si "$driver" >/dev/null 2>&1; then
     # not done: the next start looks again
     echo "raye-drivers: no repository on this PC has $driver yet" >&2
+    tell missing
     exit 0
 fi
-pacman -S --noconfirm --needed "$driver" || exit 1
-finish "installed $driver"
+wait_for_pacman
+if ! pacman -S --noconfirm --needed "$driver"; then
+    online || later
+    failed "$driver was not installed"
+fi
+finish "installed $driver" restart

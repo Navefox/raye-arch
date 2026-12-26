@@ -3,17 +3,24 @@ Description=Install the graphics driver this computer needs
 # Not on the stick: there it would only fill the memory.
 ConditionKernelCommandLine=!archisobasedir
 # No network-online.target: it would hold every start until there is a
-# network. The program waits for one itself, and only when it needs it.
-After=NetworkManager.service
+# network. The program waits for one itself, and only when it needs it. And
+# the sign-in screen comes first.
+After=NetworkManager.service multi-user.target graphical.target
+# the tries are a minute apart: never stopped by the start limit
+StartLimitIntervalSec=0
 
 [Service]
-Type=oneshot
+# not oneshot: systemd never starts a oneshot unit again after SuccessExitStatus
+Type=exec
 # not done yet, or new graphics cards; anything else skips this at once
 ExecCondition=/usr/lib/raye/raye-drivers --needed
 ExecStartPre=-/usr/bin/nm-online -q -t 60
 ExecStart=/usr/lib/raye/raye-drivers
+# 75 = no network yet (a Wi-Fi network is often chosen long after the
+# sign-in): look again a minute later until it is there
 SuccessExitStatus=75
-TimeoutStartSec=20min
+RestartForceExitStatus=75
+RestartSec=1min
 
 [Install]
 WantedBy=multi-user.target

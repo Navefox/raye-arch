@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Ending the protection of this terminal...
+When = PostTransaction
+Exec = /usr/bin/sh -c '[ ! -x /usr/lib/raye/raye-oom-guard ] || /usr/lib/raye/raye-oom-guard off || true'

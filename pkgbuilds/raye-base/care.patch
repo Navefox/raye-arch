@@ -1,0 +1,536 @@
+diff --git a/helpers/src/care/checks/boot.rs b/helpers/src/care/checks/boot.rs
+index b3c7a1d..cfb56d2 100644
+--- a/helpers/src/care/checks/boot.rs
++++ b/helpers/src/care/checks/boot.rs
+@@ -5,13 +5,13 @@ use crate::care::Check;
+ use std::fs;
+ 
+ /// The next kernel would not fit on the small disk part the PC starts from.
+-/// raye-kernel-clean decides which old ones may go.
++/// There are no old ones to remove: a new kernel takes the place of the last.
+ pub const FULL: Check = Check {
+     code: "RAYE-BOOT-01",
+     // an update that runs needs its room for a moment only
+     see: |pc| !install_runs(pc) && no_room(pc),
+-    repair: Some(|pc, _| pc.run_apart("raye-care-boot", &["/usr/libexec/raye-kernel-clean", "--before-install"])),
+-    restore_point: |_| true,
++    repair: None,
++    restore_point: |_| false,
+     quiet: false,
+ };
+ 
+@@ -28,6 +28,6 @@ fn no_room(pc: &Pc) -> bool {
+             .max()
+             .unwrap_or(0)
+     };
+-    let next = biggest("vmlinuz-") + biggest("initrd.img-");
++    let next = biggest("vmlinuz-") + biggest("initramfs-");
+     pc.space("/boot").is_some_and(|(free, _)| free < next + next / 10)
+ }
+diff --git a/helpers/src/care/checks/packages.rs b/helpers/src/care/checks/packages.rs
+index 802ea5d..dbce383 100644
+--- a/helpers/src/care/checks/packages.rs
++++ b/helpers/src/care/checks/packages.rs
+@@ -1,46 +1,29 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ use crate::care::pc::Pc;
+ use crate::care::Check;
+-use std::fs;
+-use std::os::unix::fs::MetadataExt;
++
++const UPDATE: &str = "/usr/libexec/raye-update";
+ 
+ /// An install that was cut: the power went, the PC was turned off. Raye
+-/// Update knows how to finish it and never removes a part of the desktop.
++/// Update knows what pacman leaves behind then, and how to finish it.
+ pub const CUT: Check = Check {
+     code: "RAYE-UPD-01",
+     see: |pc| !install_runs(pc) && cut(pc),
+-    repair: Some(|pc, _| pc.run_apart("raye-care-packages", &["/usr/libexec/raye-update-rs", "repair"])),
++    repair: Some(|pc, _| pc.run_apart("raye-care-packages", &[UPDATE, "repair"])),
+     restore_point: |_| true,
+     quiet: false,
+ };
+ 
++/// pacman's lock without pacman, or a package that is only half in.
+ fn cut(pc: &Pc) -> bool {
+-    let journal = fs::read_dir(pc.path("var/lib/dpkg/updates"));
+-    journal.is_ok_and(|mut files| files.next().is_some())
+-        || pc.run("dpkg-query", &["-W", "-f=${db:Status-Abbrev}\\n"], 60).is_some_and(|said| said.lines().any(half_way))
+-}
+-
+-/// "ii " is installed, "rc " removed. The second letter of a package that
+-/// stopped half way: half installed, unpacked, half configured, waiting for
+-/// others. "dpkg --audit" also counts harmless faults of foreign packages.
+-fn half_way(state: &str) -> bool {
+-    let mut letters = state.chars().skip(1);
+-    letters.next().is_some_and(|c| "HUFWt".contains(c)) || letters.next() == Some('R')
++    let tool = if pc.testing() { "raye-update" } else { UPDATE };
++    pc.run(tool, &["cut-short"], 60).is_some()
+ }
+ 
+ /// Somebody holds the packages now, or the next start installs.
+ pub fn install_runs(pc: &Pc) -> bool {
+-    if pc.path("system-update").symlink_metadata().is_ok() {
+-        return true;
+-    }
+-    // the number of the file alone: btrfs names its disk differently here. A
+-    // chance match only means looking again later
+-    let held: Vec<String> = ["var/lib/dpkg/lock-frontend", "var/lib/dpkg/lock"]
+-        .iter()
+-        .filter_map(|lock| Some(format!(":{} ", fs::metadata(pc.path(lock)).ok()?.ino())))
+-        .collect();
+-    // unreadable: in doubt, somebody does
+-    fs::read_to_string("/proc/locks").map_or(true, |locks| {
+-        locks.lines().any(|line| line.contains(" WRITE ") && held.iter().any(|lock| line.contains(lock)))
+-    })
++    // the lock is a file that is there while pacman works. When pacman was
++    // cut it stays, and then nobody installs
++    pc.path("system-update").symlink_metadata().is_ok()
++        || (pc.path("var/lib/pacman/db.lck").symlink_metadata().is_ok() && !cut(pc))
+ }
+diff --git a/helpers/src/care/mod.rs b/helpers/src/care/mod.rs
+index 8d48159..0cef860 100644
+--- a/helpers/src/care/mod.rs
++++ b/helpers/src/care/mod.rs
+@@ -107,7 +107,7 @@ fn run(pc: &Pc, notes: &Notes, checks: &[Check]) -> Vec<&'static str> {
+ 
+ /// The image on a USB stick is not a PC to repair.
+ fn live(pc: &Pc) -> bool {
+-    pc.read("proc/cmdline").split_whitespace().any(|word| word == "boot=casper")
++    pc.read("proc/cmdline").split_whitespace().any(|word| word.starts_with("archisobasedir="))
+ }
+ 
+ pub fn main(args: &[OsString]) -> ExitCode {
+diff --git a/helpers/src/care/pc.rs b/helpers/src/care/pc.rs
+index 2c71550..ade6a59 100644
+--- a/helpers/src/care/pc.rs
++++ b/helpers/src/care/pc.rs
+@@ -20,6 +20,8 @@ pub struct Pc {
+ pub struct Unit {
+     active: String,
+     enabled: String,
++    /// Something starts it: a target, or a socket that is on itself.
++    started: bool,
+ }
+ 
+ impl Unit {
+@@ -30,9 +32,15 @@ impl Unit {
+     pub fn active(&self) -> bool {
+         self.active == "active"
+     }
+-    /// Off for good is a choice of the person, and so is "masked".
++    /// Off for good is a choice of the person, and so is "masked". A unit that
++    /// a package starts by a link in /usr/lib, or that its socket starts, is
++    /// "disabled" for systemd too: then something does start it.
+     pub fn wanted(&self) -> bool {
+-        matches!(self.enabled.as_str(), "enabled" | "enabled-runtime" | "static" | "alias" | "indirect" | "linked")
++        match self.enabled.as_str() {
++            "enabled" | "enabled-runtime" | "static" | "alias" | "indirect" | "linked" => true,
++            "disabled" => self.started,
++            _ => false,
++        }
+     }
+ }
+ 
+@@ -133,11 +141,14 @@ impl Pc {
+     }
+ 
+     pub fn unit(&self, name: &str) -> Unit {
+-        let shown = self.systemctl(&["show", "--property=LoadState,ActiveState,UnitFileState", name], 20).unwrap_or_default();
++        let shown = self.systemctl(&["show", "--property=LoadState,ActiveState,UnitFileState,WantedBy,TriggeredBy", name], 20).unwrap_or_default();
+         let value = |key: &str| {
+             shown.lines().find_map(|line| line.strip_prefix(key)?.strip_prefix('=')).unwrap_or_default().to_owned()
+         };
+-        Unit { active: value("ActiveState"), enabled: value("UnitFileState") }
++        let enabled = value("UnitFileState");
++        let started = !value("WantedBy").is_empty()
++            || enabled == "disabled" && value("TriggeredBy").split_whitespace().any(|by| by != name && self.unit(by).wanted());
++        Unit { active: value("ActiveState"), enabled, started }
+     }
+ 
+     /// The PC is on its way down.
+diff --git a/helpers/src/care/start.rs b/helpers/src/care/start.rs
+index a4a3c0b..a833a7b 100644
+--- a/helpers/src/care/start.rs
++++ b/helpers/src/care/start.rs
+@@ -111,7 +111,7 @@ fn on_a_lower_level(pc: &Pc) -> bool {
+ /// The packages changed after the last good start: only then can an earlier
+ /// state be better than this one.
+ fn changed_since(pc: &Pc, good: u64) -> bool {
+-    fs::metadata(pc.path("var/lib/dpkg/status")).is_ok_and(|status| u64::try_from(status.mtime()).is_ok_and(|t| t > good))
++    fs::metadata(pc.path("var/lib/pacman/local")).is_ok_and(|status| u64::try_from(status.mtime()).is_ok_and(|t| t > good))
+ }
+ 
+ fn go_back(pc: &Pc, mut starts: Starts) -> bool {
+diff --git a/helpers/src/care/stuck.rs b/helpers/src/care/stuck.rs
+index 86aa7a3..e03bae1 100644
+--- a/helpers/src/care/stuck.rs
++++ b/helpers/src/care/stuck.rs
+@@ -1,9 +1,10 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+-//! An update that hangs: a program that dpkg started waits for something
++//! An update that hangs: a program that pacman started waits for something
+ //! that never comes, and the update with it. This looks once a minute, as
+ //! long as the update runs (release/care, raye-care-watch@.service), and
+-//! ends that one program. dpkg notes that it failed, goes on with the rest
+-//! and leaves nothing half written; dpkg and apt themselves are never ended.
++//! ends that one program. pacman notes that it failed and goes on with the
++//! rest. pacman itself is never ended, nor what writes the files the PC
++//! starts from: without them it would not start any more.
+ use super::notes::Notes;
+ use super::pc::Pc;
+ use std::collections::HashMap;
+@@ -50,7 +51,7 @@ impl Watch {
+         };
+         self.seen = now.iter().map(|p| (p.pid, (p.work, waited(p)))).collect();
+         // the last one of each chain is what the others wait for
+-        let last = now.iter().filter(|p| started_by_dpkg(p, now) && !now.iter().any(|child| child.parent == p.pid));
++        let last = now.iter().filter(|p| started_by_pacman(p, now) && !now.iter().any(|child| child.parent == p.pid));
+         // one that still works is a sign that the update does
+         let waits: Vec<_> = last.map(|p| (p, self.seen[&p.pid].1)).collect();
+         if waits.iter().any(|(_, waited)| *waited < limit) {
+@@ -60,19 +61,20 @@ impl Watch {
+     }
+ }
+ 
+-fn of_dpkg(name: &str) -> bool {
+-    name.starts_with("dpkg")
++/// The kernel cuts a name after 15 letters.
++fn never_ended(name: &str) -> bool {
++    name.starts_with("pacman") || matches!(name, "mkinitcpio" | "dkms" | "grub-mkconfig" | "grub-install" | "raye-boot-menu")
+ }
+ 
+-/// Below dpkg, and not a part of dpkg itself.
+-fn started_by_dpkg(program: &Program, all: &[Program]) -> bool {
++/// Below pacman, and not one of those.
++fn started_by_pacman(program: &Program, all: &[Program]) -> bool {
+     let above = |p: &Program| all.iter().find(|other| other.pid == p.parent);
+     let mut at = Some(program);
+     // a chain is never that long: no endless walk over odd numbers
+     for _ in 0..64 {
+         at = at.and_then(above);
+         match at {
+-            Some(p) if p.name == "dpkg" => return !of_dpkg(&program.name),
++            Some(p) if p.name == "pacman" => return !never_ended(&program.name),
+             Some(_) => {}
+             None => return false,
+         }
+@@ -169,7 +171,7 @@ mod tests {
+     }
+ 
+     fn update(script: u64) -> Vec<Program> {
+-        vec![p(1, 0, "raye-update", 5), p(2, 1, "apt-get", 9), p(3, 2, "dpkg", 7), p(4, 3, "foo.postinst", 1), p(5, 4, "systemctl", script)]
++        vec![p(1, 0, "raye-update", 5), p(3, 1, "pacman", 7), p(4, 3, "sh", 1), p(5, 4, "systemctl", script)]
+     }
+ 
+     fn minutes(watch: &mut Watch, all: &[Program], n: u32) -> Option<u32> {
+@@ -195,15 +197,23 @@ mod tests {
+         let mut watch = Watch::default();
+         minutes(&mut watch, &update(3), STUCK / 60);
+         let mut next = update(3);
+-        next[4].work[0] += 1;
++        next[3].work[0] += 1;
+         assert_eq!(watch.look(&next, 60, STUCK), None);
+     }
+ 
+     #[test]
+-    fn dpkg_apt_and_what_is_not_below_dpkg_are_never_ended() {
+-        let quiet = vec![p(1, 0, "raye-update", 5), p(2, 1, "apt-get", 9), p(3, 2, "dpkg", 7), p(4, 3, "dpkg-deb", 1), p(6, 2, "http", 1)];
+-        assert_eq!(minutes(&mut Watch::default(), &quiet, 99), None);
+-        assert_eq!(minutes(&mut Watch::default(), &quiet[..3], 99), None);
++    fn pacman_what_the_pc_starts_from_and_what_is_not_below_pacman_are_never_ended() {
++        for name in ["pacman", "mkinitcpio", "dkms", "grub-mkconfig", "grub-install", "raye-boot-menu"] {
++            let quiet = vec![p(1, 0, "raye-update", 5), p(3, 1, "pacman", 7), p(4, 3, name, 1), p(6, 1, "flatpak", 1)];
++            assert_eq!(minutes(&mut Watch::default(), &quiet, 99), None, "{name}");
++        }
++        assert_eq!(minutes(&mut Watch::default(), &update(1)[..2], 99), None);
++    }
++
++    #[test]
++    fn what_hangs_below_the_menu_is_ended() {
++        let all = vec![p(3, 1, "pacman", 7), p(4, 3, "raye-boot-menu", 1), p(5, 4, "grub-mkconfig", 1), p(6, 5, "os-prober", 1)];
++        assert_eq!(minutes(&mut Watch::default(), &all, 99), Some(6));
+     }
+ 
+     #[test]
+diff --git a/helpers/src/oom_guard.rs b/helpers/src/oom_guard.rs
+index be0407e..5a87fee 100644
+--- a/helpers/src/oom_guard.rs
++++ b/helpers/src/oom_guard.rs
+@@ -7,7 +7,7 @@
+ //! and the helpers in there are left out by service.d. Two programs are marked
+ //! to be left alone: a game that is being played (raye-game-watch) and a
+ //! terminal in which packages are being installed (`raye-oom-guard on|off`,
+-//! run by dpkg's hooks as root).
++//! run by pacman's hooks as root).
+ use crate::sys;
+ use std::ffi::OsString;
+ use std::fs;
+diff --git a/release/care/tests/test_care.py b/release/care/tests/test_care.py
+index 06d62c5..7e3b5e4 100644
+--- a/release/care/tests/test_care.py
++++ b/release/care/tests/test_care.py
+@@ -29,7 +29,7 @@ class Care(unittest.TestCase):
+         tmp = tempfile.TemporaryDirectory()
+         self.addCleanup(tmp.cleanup)
+         self.root = pathlib.Path(tmp.name)
+-        for folder in ("bin", "units", "etc", "proc/1", "boot", "run/systemd/resolve", "var/lib/dpkg/updates"):
++        for folder in ("bin", "units", "etc", "proc/1", "boot", "run/systemd/resolve", "var/lib/pacman/local"):
+             (self.root / folder).mkdir(parents=True)
+         self.put("proc/1/mounts", "/dev/sda2 / btrfs rw,noatime 0 0\n/dev/sda2 /home btrfs rw 0 0\n")
+         self.put("proc/cmdline", "root=UUID=1 ro quiet\n")
+@@ -39,9 +39,9 @@ class Care(unittest.TestCase):
+         self.put("space", f"/ {90 << 30} {100 << 30}\n/boot 1 1\n")
+         self.program("systemctl", SYSTEMCTL)
+         self.program("snapper", "")
+-        self.program("dpkg-query", 'cat "$ROOT/packages"')
+-        self.put("packages", "ii \nrc \n")
+-        self.put("units/raye-cleanup.timer", "ActiveState=active\nUnitFileState=enabled\n")
++        self.program("raye-update", '[ "$1" = cut-short ] && [ -e "$ROOT/cut" ]')
++        # as on Raye Arch: a link of the package starts it
++        self.put("units/raye-cleanup.timer", "ActiveState=active\nUnitFileState=disabled\nWantedBy=timers.target\n")
+         self.program("lpstat", "")
+         self.program("systemd-run", "")
+         self.put("units/graphical-session.target", "ActiveState=active\nUnitFileState=static\n")
+@@ -143,7 +143,7 @@ class Care(unittest.TestCase):
+         self.assertEqual((self.history(), self.open()), ([], []))
+ 
+     def test_the_live_session_is_left_alone(self):
+-        self.put("proc/cmdline", "boot=casper quiet\n")
++        self.put("proc/cmdline", "archisobasedir=raye quiet\n")
+         self.unit("NetworkManager", "failed", result="exit-code")
+         self.look()
+         self.assertEqual(self.history(), [])
+@@ -151,15 +151,15 @@ class Care(unittest.TestCase):
+     # ------------------------------------------------- an update that hangs
+ 
+     def hang(self, polls):
+-        """raye-update > apt-get > dpkg > foo.postinst > systemctl, which waits."""
++        """raye-update > pacman > sh > systemctl, which waits."""
+         self.put("group", "/system.slice/raye-update.service\n")
+         self.put("state", "running\n")
+         self.program("systemctl", 'case "$*" in *SystemState*) cat "$ROOT/state" ;; *ControlGroup*) n=$(cat "$ROOT/polls"); [ "$n" -gt 0 ] || exit 0; '
+                                   'echo $((n-1)) > "$ROOT/polls"; cat "$ROOT/group" ;; esac')
+         self.put("polls", str(polls))
+-        self.put("sys/fs/cgroup/system.slice/raye-update.service/cgroup.procs", "10\n11\n12\n13\n14\n")
+-        for pid, parent, name in ((10, 1, "raye-update"), (11, 10, "apt-get"), (12, 11, "dpkg"),
+-                                  (13, 12, "foo.postinst (x)"), (14, 13, "systemctl")):
++        self.put("sys/fs/cgroup/system.slice/raye-update.service/cgroup.procs", "10\n12\n13\n14\n")
++        for pid, parent, name in ((10, 1, "raye-update"), (12, 10, "pacman"),
++                                  (13, 12, "sh (x)"), (14, 13, "systemctl")):
+             self.put(f"proc/{pid}/stat", f"{pid} ({name}) S {parent} " + "0 " * 9 + "1 2 " + "0 " * 6 + f"{pid}00 0\n")
+             self.put(f"proc/{pid}/io", "rchar: 5\nwchar: 6\n")
+         self.program("kill", 'rm -r "$ROOT/proc/$2"; echo 10 > "$ROOT/sys/fs/cgroup/system.slice/raye-update.service/cgroup.procs"')
+@@ -169,7 +169,7 @@ class Care(unittest.TestCase):
+                               capture_output=True, text=True, timeout=30, env={"PATH": "/usr/bin:/bin"})
+         self.assertEqual(done.returncode, 0)
+ 
+-    def test_an_update_that_hangs_is_freed_by_ending_what_dpkg_waits_for(self):
++    def test_an_update_that_hangs_is_freed_by_ending_what_pacman_waits_for(self):
+         self.hang(polls=25)
+         self.watch()
+         self.assertEqual(self.calls("kill"), ["kill -TERM 14"])
+@@ -200,12 +200,12 @@ class Care(unittest.TestCase):
+         self.assertEqual(self.calls("kill"), [])
+ 
+     def test_a_repair_holds_a_shutdown_for_75_seconds_at_most(self):
+-        self.put("packages", "iF \n")
++        self.put("cut", "")
+         self.look()
+         self.assertIn("--property=TimeoutStopSec=75s", self.calls("systemd-run")[0])
+ 
+     def test_the_repair_of_an_update_is_watched_too(self):
+-        self.put("packages", "iF \n")
++        self.put("cut", "")
+         self.look()
+         self.assertTrue(self.calls("systemd-run"))
+         for call in self.calls("systemd-run"):
+@@ -310,7 +310,7 @@ class Care(unittest.TestCase):
+         self.put("space", f"/ {130 << 30} {2000 << 30}\n/boot 1 1\n")
+         self.look()
+         self.put("space", f"/ {5 << 29} {100 << 30}\n/boot 1 1\n")
+-        self.put("units/raye-cleanup.timer", "ActiveState=inactive\nUnitFileState=disabled\n")
++        self.put("units/raye-cleanup.timer", "ActiveState=inactive\nUnitFileState=masked\nWantedBy=timers.target\n")
+         self.look()
+         self.assertEqual([c for c in self.calls("systemctl") if " start " in c], [])
+ 
+@@ -330,22 +330,17 @@ class Care(unittest.TestCase):
+ 
+     def full_boot(self):
+         self.put("proc/1/mounts", "/dev/sda2 / btrfs rw 0 0\n/dev/sda1 /boot ext4 rw 0 0\n")
+-        self.put("boot/vmlinuz-7", "k" * 1000)
+-        self.put("boot/initrd.img-7", "i" * 4000)
++        self.put("boot/vmlinuz-linux-raye", "k" * 1000)
++        self.put("boot/initramfs-linux-raye.img", "i" * 4000)
+         self.put("space", f"/ {90 << 30} {100 << 30}\n/boot 4000 100000\n")
+ 
+-    def test_boot_01_old_kernels_make_room(self):
++    def test_boot_01_no_room_is_said(self):
++        # there are no old kernels to remove: nothing is touched
+         self.full_boot()
+-        self.program("systemd-run", f'printf "/ {90 << 30} {100 << 30}\\n/boot 50000 100000\\n" > "$ROOT/space"')
+-        self.look()
+-        self.repaired("RAYE-BOOT-01")
+-        self.assertIn("raye-kernel-clean --before-install", self.calls("systemd-run")[0])
+-
+-    def test_boot_01_no_room_to_make_is_said(self):
+-        self.full_boot()
+-        self.program("systemd-run", "")
++        self.put("etc/snapper/configs/root", "")
+         self.look()
+         self.assertEqual(self.open(), [("RAYE-BOOT-01", "failed")])
++        self.assertEqual((self.calls("systemd-run"), self.calls("snapper")), ([], []))
+ 
+     def test_boot_01_waits_while_something_installs(self):
+         self.full_boot()
+@@ -353,17 +348,12 @@ class Care(unittest.TestCase):
+         self.look()
+         self.assertEqual((self.calls("systemd-run"), self.open()), ([], []))
+ 
+-    def test_boot_01_makes_a_restore_point_first(self):
+-        self.full_boot()
+-        self.put("etc/snapper/configs/root", "")
+-        self.look()
+-        self.assertEqual(len(self.calls("snapper")), 1)
+-
+     # ------------------------------------------------------------- packages
+ 
+     def broken_packages(self):
+-        self.put("var/lib/dpkg/updates/0001", "Package: x\n")
+-        self.program("systemd-run", 'rm -f "$ROOT"/var/lib/dpkg/updates/*')
++        """raye-update cut-short says so, until it repaired them."""
++        self.put("cut", "")
++        self.program("systemd-run", 'rm -f "$ROOT/cut" "$ROOT/var/lib/pacman/db.lck"')
+ 
+     def test_upd_01_repairs_after_a_restore_point(self):
+         self.broken_packages()
+@@ -373,18 +363,15 @@ class Care(unittest.TestCase):
+         order = [c.split()[0] for c in (self.root / "calls").read_text().splitlines()
+                  if c.startswith(("snapper", "systemd-run"))]
+         self.assertEqual(order, ["snapper", "systemd-run"])
+-        self.assertIn("/usr/libexec/raye-update-rs repair", self.calls("systemd-run")[0])
++        self.assertIn("/usr/lib/raye/raye-update repair", self.calls("systemd-run")[0])
+         # a shutdown waits for the install instead of cutting it
+         self.assertIn("KillSignal=SIGCONT", self.calls("systemd-run")[0])
+ 
+-    def test_upd_01_sees_a_package_that_stopped_half_way(self):
+-        for state, problem in (("iU ", True), ("iF ", True), ("iHR", True), ("it ", True), ("hi ", False), ("un ", False)):
+-            self.put("packages", f"ii \n{state}\n")
+-            self.program("systemd-run", 'echo "ii " > "$ROOT/packages"')
+-            (self.root / "var/log/raye/care/history").unlink(missing_ok=True)
+-            (self.root / "var/log/raye/care/tries").unlink(missing_ok=True)
+-            self.look()
+-            self.assertEqual(self.history(), [("RAYE-UPD-01", "repaired")] if problem else [], state)
++    def test_upd_01_a_lock_that_was_left_behind_does_not_hide_it(self):
++        self.broken_packages()
++        self.put("var/lib/pacman/db.lck", "")
++        self.look()
++        self.repaired("RAYE-UPD-01")
+ 
+     def test_upd_01_no_restore_point_no_repair(self):
+         self.broken_packages()
+@@ -395,12 +382,9 @@ class Care(unittest.TestCase):
+         self.assertEqual(self.open(), [("RAYE-UPD-01", "failed")])
+ 
+     def test_upd_01_an_install_that_runs_is_no_problem(self):
+-        self.broken_packages()
+-        lock = self.root / "var/lib/dpkg/lock-frontend"
+-        import fcntl
+-        with open(lock, "w") as held:
+-            fcntl.lockf(held, fcntl.LOCK_EX)
+-            self.look()
++        # raye-update knows that somebody holds the lock: not cut
++        self.put("var/lib/pacman/db.lck", "")
++        self.look()
+         self.assertEqual((self.history(), self.open()), ([], []))
+ 
+     def test_upd_01_a_prepared_update_is_left_to_the_next_start(self):
+@@ -465,6 +449,15 @@ class Care(unittest.TestCase):
+         self.assertEqual(sorted(history), [("RAYE-DESK-01", "repaired"), ("RAYE-SND-01", "repaired")])
+         self.assertTrue(all(" --user " in c for c in self.calls("systemctl")))
+ 
++    def test_sound_that_only_its_socket_starts_comes_back_too(self):
++        failed = "LoadState=loaded\nActiveState=failed\nUnitFileState=disabled\nWantedBy=\nTriggeredBy=pipewire.socket\n"
++        for socket, restarts in (("disabled", 0), ("enabled", 1)):
++            with self.subTest(socket=socket):
++                self.put("units/pipewire.service", failed)
++                self.put("units/pipewire.socket", f"ActiveState=active\nUnitFileState={socket}\nWantedBy=\n")
++                self.look("look-session")
++                self.assertEqual(len([c for c in self.calls("systemctl") if " restart pipewire.service" in c]), restarts)
++
+     def test_the_taskbar_stays_down_at_sign_out(self):
+         self.unit("plasma-plasmashell", "failed", result="core-dump")
+         self.put("units/graphical-session.target", "ActiveState=inactive\nUnitFileState=static\n")
+@@ -501,7 +494,7 @@ class Care(unittest.TestCase):
+         self.assertGreaterEqual(len(rows), 18)
+         for code, lang, title, body, button in rows:
+             self.assertTrue(title and body and button, (code, lang))
+-            for word in ("service", "DNS", "/boot", "dpkg", "daemon", "partition", "sudo", "systemd", "kernel"):
++            for word in ("service", "DNS", "/boot", "pacman", "daemon", "partition", "sudo", "systemd", "kernel"):
+                 self.assertNotIn(word.lower(), (title + " " + body).lower(), (code, lang))
+             # a notice has three lines, the last one is the code; DESK-01 is a window
+             if code != "RAYE-DESK-01":
+diff --git a/release/care/tests/test_page.py b/release/care/tests/test_page.py
+index 89337ac..ee7bcc3 100644
+--- a/release/care/tests/test_page.py
++++ b/release/care/tests/test_page.py
+@@ -57,7 +57,7 @@ class Page(test_care.Care):
+     def test_no_restore_point_no_repair_of_the_system(self):
+         self.put("etc/snapper/configs/root", "")
+         self.program("snapper", "exit 1")
+-        self.put("packages", "iF \n")
++        self.put("cut", "")
+         self.assertEqual(self.ask("fix", "care-updates"), ["failed care-updates"])
+         self.assertEqual(self.calls("systemd-run"), [])
+ 
+diff --git a/release/care/tests/test_start.py b/release/care/tests/test_start.py
+index 772a892..1a42c9b 100644
+--- a/release/care/tests/test_start.py
++++ b/release/care/tests/test_start.py
+@@ -16,7 +16,6 @@ class Start(Fixture):
+     def setUp(self):
+         super().setUp()
+         self.put("etc/snapper/configs/root", "")
+-        self.put("var/lib/dpkg/status", "changed after the last good start")
+         self.points([(3, GOOD - 9000), (4, GOOD + 100), (5, GOOD + 200)])
+         self.program("date", 'exec /usr/bin/date "$@"')
+         self.program("snapshot-restore", 'echo done')
+@@ -54,8 +53,8 @@ class Start(Fixture):
+ 
+     def test_the_third_finishes_a_cut_update_and_goes_on(self):
+         self.starts(2)
+-        self.put("packages", "iF \n")
+-        self.program("systemd-run", 'echo "ii " > "$ROOT/packages"')
++        self.put("cut", "")
++        self.program("systemd-run", 'rm -f "$ROOT/cut"')
+         self.look("start-count")
+         self.look("start-repair")
+         self.assertEqual(self.history(), [("RAYE-UPD-01", "repaired")])
+@@ -100,7 +99,7 @@ class Start(Fixture):
+ 
+     def test_nothing_changed_since_the_last_good_start_no_going_back(self):
+         self.starts(3)
+-        os.utime(self.root / "var/lib/dpkg/status", (GOOD - 50,) * 2)
++        os.utime(self.root / "var/lib/pacman/local", (GOOD - 50,) * 2)
+         self.look("start-count")
+         self.look("start-repair")
+         self.assertEqual((self.went_back(), self.restarted()), ([], []))
+@@ -167,7 +166,7 @@ class Start(Fixture):
+         self.put("var/log/raye/care/speed", "".join(f"{ms}\n" for ms in before))
+         self.put("units.txt", "Id=sddm.service\nInactiveExitTimestampMonotonic=2000000\n"
+                  f"ActiveEnterTimestampMonotonic={seconds}000000\n")
+-        os.utime(self.root / "var/lib/dpkg/status", (GOOD - 50,) * 2)
++        os.utime(self.root / "var/lib/pacman/local", (GOOD - 50,) * 2)
+         self.program("systemctl", 'case "$*" in *Userspace*) echo 1000 ;; *display-manager*) echo sddm.service ;; *" *"*) cat "$ROOT/units.txt" ;; esac')
+         self.look("started")
+ 
+@@ -211,7 +210,7 @@ class Start(Fixture):
+         self.times(80, [10_000] * 6 + [80_000])
+         history = self.history()
+         self.starts(0)
+-        os.utime(self.root / "var/lib/dpkg/status", (GOOD + 50,) * 2)
++        os.utime(self.root / "var/lib/pacman/local", (GOOD + 50,) * 2)
+         speed = self.speed()
+         self.look("started")
+         self.assertEqual((self.speed(), self.history()), (speed, history))

@@ -1,5 +1,7 @@
---- a/drivers/50-raye-drivers.rules
-+++ b/drivers/50-raye-drivers.rules
+diff --git a/release/drivers/50-raye-drivers.rules b/release/drivers/50-raye-drivers.rules
+index 16f7527..b2867d0 100644
+--- a/release/drivers/50-raye-drivers.rules
++++ b/release/drivers/50-raye-drivers.rules
 @@ -1,10 +1,10 @@
 -// Raye Settings > Drivers: the sudo group, at the machine, may ask for a
 +// Raye Settings > Drivers: the wheel group, at the machine, may ask for a
@@ -13,8 +15,10 @@
          return polkit.Result.YES;
      return polkit.Result.NOT_HANDLED;
  });
---- a/drivers/raye-hw-drivers
-+++ b/drivers/raye-hw-drivers
+diff --git a/release/drivers/raye-hw-drivers b/release/drivers/raye-hw-drivers
+index 187c43b..18cab26 100755
+--- a/release/drivers/raye-hw-drivers
++++ b/release/drivers/raye-hw-drivers
 @@ -2,16 +2,15 @@
  # Installs the driver of a device the Raye kernel has none for in its
  # tree: some Broadcom Wi-Fi cards today, more as Raye builds them.
@@ -44,42 +48,135 @@
 +#                              from the packages in this folder, without a
 +#                              network (Raye Setup)
  #
- # Exit 75 means "try again later" (no network yet).
- set -u
-@@ -54,13 +56,13 @@
+ # It fills a gap and nothing else: a card that works, a driver set up by hand
+ # and a wired port the driver would switch off all leave the computer alone,
+@@ -29,15 +31,14 @@ set -u
+ index=${RAYE_HW_INDEX:-/usr/share/raye/drivers/raye-modules.index}
+ sys=${RAYE_SYS:-/sys}
+ state=${RAYE_DRIVERS_STATE:-/var/lib/raye}
+-# what the ISO carries for a PC whose only network card needs a driver
+-debs=${RAYE_KERNEL_DEBS:-/usr/share/raye/kernel/debs}
+ # the packages never to install again by itself: failed, or in once already
+ # (a person who removes one keeps it off); --again does not look at it
+ tried=$state/hw-drivers-tried
+ firmware=${RAYE_FIRMWARE:-/lib/firmware}
+ release=${RAYE_UNAME_R:-$(uname -r)}
+-# raye-drivers or apt's daily run can hold the packages at the same start
+-lock=DPkg::Lock::Timeout=600
++# another program can hold pacman at the same start: how many seconds to wait
++lock=${RAYE_PACMAN_LOCK:-/var/lib/pacman/db.lck}
++patience=${RAYE_PATIENCE:-600}
+ 
+ # the out-of-tree modules are built for the Raye kernel only
+ case $release in *-raye) ;; *) [ "${1:-}" = --list ] || exit 1 ;; esac
+@@ -67,8 +68,9 @@ KNOWN
+     done
  }
  
++# by its own name: pacman also answers for what a package provides
  installed() {
 -    dpkg-query -W -f='${db:Status-Abbrev}\n' "$1" 2>/dev/null | grep -q '^ii'
-+    pacman -Qq "$1" >/dev/null 2>&1
++    [ "$(pacman -Qq "$1" 2>/dev/null)" = "$1" ]
+ }
+ 
+ remember() {
+@@ -88,10 +90,8 @@ works() {
+ # a Broadcom driver the person set up
+ by_hand() {
+     [ -d "$firmware/b43" ] || [ -d "$firmware/b43legacy" ] && return 0
+-    for p in firmware-b43-installer firmware-b43legacy-installer firmware-b43-lpphy-installer \
+-             broadcom-sta-dkms bcmwl-kernel-source; do
+-        # also one whose own build failed (iF)
+-        dpkg-query -W -f='${db:Status-Abbrev}\n' "$p" 2>/dev/null | grep -q '^i' && return 0
++    for p in broadcom-wl broadcom-wl-dkms b43-firmware b43legacy-firmware; do
++        installed "$p" && return 0
+     done
+     return 1
+ }
+@@ -115,20 +115,15 @@ missing() {
+     done | sort -u
  }
  
 -# the packages to install now, one per line; only Raye's signed modules
 +# the packages to install now, one per line; only Raye's own modules
  wanted() {
-     matches | cut -f 1 | sort -u | while read -r pkg; do
+     for pkg in $(matches | cut -f 1 | sort -u); do installed "$pkg" && remember "$pkg"; done
+     missing | while read -r pkg; do
 -        case $pkg in linux-modules-*-raye) ;; *) continue ;; esac
 +        case $pkg in linux-raye-*) ;; *) continue ;; esac
          case $pkg in *dkms*) continue ;; esac
-         installed "$pkg" && continue
-         if [ "${again:-}" != yes ] && [ -e "$tried" ] && grep -qx "$pkg" "$tried"; then continue; fi
-@@ -72,25 +74,41 @@
+-        name=${pkg#linux-modules-}
+-        # the x86-64-v3 kernel has builds of its own, next to the usual kernel's
+-        case $release in *v3-raye) v3=raye-kernel-v3-modules-${name%-raye} ;; *) v3= ;; esac
+-        for p in $pkg $v3; do
+-            installed "$p" && continue
+-            if [ "${again:-}" != yes ] && [ -e "$tried" ] && grep -qx "$p" "$tried"; then continue; fi
+-            echo "$p"
+-        done
++        installed "$pkg" && continue
++        if [ "${again:-}" != yes ] && [ -e "$tried" ] && grep -qx "$pkg" "$tried"; then continue; fi
++        echo "$pkg"
+     done
+ }
+ 
+@@ -136,61 +131,54 @@ case ${1:-} in
      --list) matches; exit 0 ;;
      --needed) [ -n "$(wanted)" ] && exit 0; exit 1 ;;
      --again) again=yes ;;
 +    --files) again=yes; from=${2:?a folder} ;;
  esac
  
- pkgs=$(wanted)
- [ -n "$pkgs" ] || exit 0
--getent hosts archive.ubuntu.com >/dev/null 2>&1 || exit 75
--apt-get update -q || exit 75
-+if [ -z "${from:-}" ]; then
-+    getent hosts geo.mirror.pkgbuild.com >/dev/null 2>&1 || exit 75
-+    pacman -Sy >/dev/null || exit 75
-+fi
-+
+-# the driver of package $1 is in: it takes effect at the next start (the
+-# blacklist it ships too); loading now gives the device a driver at once
+-# when nothing else holds it
+-load() {
+-    echo "raye-hw-drivers: installed $1" >&2
+-    remember "$1"
+-    pkg_index=$1
+-    case $1 in raye-kernel-v3-modules-*) pkg_index=linux-modules-${1#raye-kernel-v3-modules-}-raye ;; esac
+-    module=$(matches | awk -F '\t' -v p="$pkg_index" '$1 == p { print $2; exit }')
+-    [ -n "$module" ] && modprobe "$module" 2>/dev/null
+-}
++pkgs=$(wanted)
++[ -n "$pkgs" ] || exit 0
+ 
+-# package $1 and its modules for this kernel, from the ISO's files (which
+-# can hold several kernels)
+-from_disk() {
+-    for meta in "$debs/$1"_*.deb; do
+-        [ -e "$meta" ] || return 1
+-        module_pkg=$(dpkg-deb -f "$meta" Depends | sed 's/ .*//')
+-        case $module_pkg in linux-modules-*-"$release") ;; *) continue ;; esac
+-        set -- "$debs/$module_pkg"_*.deb
+-        [ -e "$1" ] || return 1
+-        # without the archive's lists: apt would try every mirror for a file
+-        # it already has here
+-        lists=$(mktemp -d) || return 1
+-        DEBIAN_FRONTEND=noninteractive apt-get -o "$lock" -o Dir::State::lists="$lists" -o Dir::Cache::pkgcache= \
+-            -o Dir::Cache::srcpkgcache= install -y -q --no-install-recommends --no-remove "$meta" "$1"
+-        rc_disk=$?
+-        find "$lists" -delete
+-        return $rc_disk
++# pacman gives up at once when it is in use
++wait_for_pacman() {
++    while [ -e "$lock" ] && [ "$patience" -gt 0 ]; do
++        sleep 1
++        patience=$((patience - 1))
+     done
+-    return 1
+ }
+ 
+-pkgs=$(wanted)
+-[ -n "$pkgs" ] || exit 0
+-if ! getent hosts archive.ubuntu.com >/dev/null 2>&1; then
+-    rc=0
+-    for pkg in $pkgs; do
+-        if from_disk "$pkg"; then load "$pkg"; else rc=75; fi
+-    done
+-    exit $rc
+-fi
 +add() {
++    wait_for_pacman
 +    if [ -n "${from:-}" ]; then
 +        pacman -U --noconfirm --needed "$from/$1"-[0-9]*.pkg.tar.zst
 +    else
@@ -88,6 +185,15 @@
 +}
 +
  mkdir -p "$state"
+-# one source that does not answer must not keep the others out
++# one server that does not answer must not keep the others out
+ fresh=yes
+-apt-get update -q || fresh=
++if [ -z "${from:-}" ]; then
++    getent hosts geo.mirror.pkgbuild.com >/dev/null 2>&1 || exit 75
++    wait_for_pacman
++    pacman -Sy >/dev/null || fresh=
++fi
  rc=0
  for pkg in $pkgs; do
 +    if [ -z "${from:-}" ] && ! pacman -Si "$pkg" >/dev/null 2>&1; then
@@ -97,49 +203,85 @@
 +    fi
      # one at a time: a package Raye has not built yet for this kernel
      # must not keep the others out
--    # shellcheck disable=SC2086
--    if DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "$pkg"; then
+-    if DEBIAN_FRONTEND=noninteractive apt-get -o "$lock" install -y -q --no-install-recommends --no-remove "$pkg" ||
+-        from_disk "$pkg"; then
+-        load "$pkg"
 +    if add "$pkg"; then
-         echo "raye-hw-drivers: installed $pkg" >&2
-         module=$(matches | awk -F '\t' -v p="$pkg" '$1 == p { print $2; exit }')
-         # the blacklist of the tree's drivers it ships takes effect at the
-         # next start; loading now gives the device a driver at once when
-         # nothing else holds it
--        [ -n "$module" ] && modprobe "$module" 2>/dev/null
++        echo "raye-hw-drivers: installed $pkg" >&2
++        remember "$pkg"
++        module=$(matches | awk -F '\t' -v p="$pkg" '$1 == p { print $2; exit }')
++        # the blacklist of the tree's drivers it ships takes effect at the
++        # next start; loading now gives the device a driver at once when
++        # nothing else holds it
 +        [ -n "$module" ] && [ -z "${from:-}" ] && modprobe "$module" 2>/dev/null
      else
          echo "raye-hw-drivers: $pkg could not be installed" >&2
-         grep -qx "$pkg" "$tried" 2>/dev/null || echo "$pkg" >> "$tried"
---- a/drivers/raye-hw-drivers.service
-+++ b/drivers/raye-hw-drivers.service
-@@ -1,7 +1,10 @@
+         # with old package lists it is no answer: the next start tries again
+diff --git a/release/drivers/raye-hw-drivers.service b/release/drivers/raye-hw-drivers.service
+index 2a4dd8d..eece7ac 100644
+--- a/release/drivers/raye-hw-drivers.service
++++ b/release/drivers/raye-hw-drivers.service
+@@ -1,9 +1,12 @@
  [Unit]
  Description=Install the driver a device of this computer needs
 +# Not on the stick, and not at the same time as the graphics driver: pacman
 +# does one thing at a time.
 +ConditionKernelCommandLine=!archisobasedir
  # raye-drivers.service's reasons: no network-online.target, it waits itself
--After=NetworkManager.service
-+After=NetworkManager.service raye-drivers.service
+ # and the sign-in screen comes first: looking for missing drivers took the
+ # processors from it
+-After=NetworkManager.service multi-user.target graphical.target
++After=NetworkManager.service raye-drivers.service multi-user.target graphical.target
+ # the tries are a minute apart: never stopped by the start limit
+ StartLimitIntervalSec=0
  
- [Service]
- Type=oneshot
---- a/drivers/raye-modules.index
-+++ b/drivers/raye-modules.index
-@@ -1,12 +1,11 @@
+diff --git a/release/drivers/raye-hw-notice b/release/drivers/raye-hw-notice
+index a88504d..d50afb3 100755
+--- a/release/drivers/raye-hw-notice
++++ b/release/drivers/raye-hw-notice
+@@ -442,7 +442,7 @@ def plan(dev, known, release, installed, tried):
+     """What to say: "wait" (Raye installs it once online), "restart",
+     "report", or "" for nothing yet. known: device -> Raye's driver package."""
+     if NVIDIA in dev.alias and dev.kind == "graphics":
+-        return "report" if any(p.startswith("nvidia-driver-") for p in installed) else "wait"
++        return "report" if "nvidia-utils" in installed else "wait"
+     package = known.get(dev.path.name)
+     if not package:
+         return "report"
+@@ -457,8 +457,7 @@ def known_devices():
+ 
+ 
+ def installed_drivers():
+-    listed = output("dpkg-query", "-W", "-f=${db:Status-Abbrev} ${Package}\n", "linux-modules-*", "nvidia-driver-*")
+-    return {line.split()[1] for line in listed.splitlines() if line.startswith("ii")}
++    return set(output("pacman", "-Qq").split())
+ 
+ 
+ def message(dev, called, words, what):
+@@ -557,7 +556,7 @@ def report(devices):
+     dmi = SYS / "class/dmi/id"
+     parts = ["PC: " + " / ".join(read(dmi / f) for f in ("sys_vendor", "product_name", "product_version", "board_name")),
+              "Kernel: " + platform.release(),
+-             "Raye: " + output("dpkg-query", "-W", "-f=${Version}", "raye-system"),
++             "Raye: " + output("pacman", "-Q", "raye-base").strip(),
+              "", "Not working:", *[f"{d.kind}: {name(d)} ({d.alias})" for d in devices],
+              "", output("lspci", "-nnk"), output("lsusb"),
+              *[line for line in output("journalctl", "-k", "-b", "-o", "cat", "--no-pager").splitlines()
+diff --git a/release/drivers/raye-modules.index b/release/drivers/raye-modules.index
+index 3d56703..3c025cd 100644
+--- a/release/drivers/raye-modules.index
++++ b/release/drivers/raye-modules.index
+@@ -1,10 +1,9 @@
  # Raye Linux: devices whose driver is a Raye-built out-of-tree module.
 -# Made by kernel/oot/make-index.sh; do not edit by hand.
--pci:v000014E4d00004313sv*sd*bc*sc*i*	linux-modules-broadcom-sta-raye	wl
--pci:v000014E4d0000432Asv*sd*bc*sc*i*	linux-modules-broadcom-sta-raye	wl
--pci:v000014E4d0000432Bsv*sd*bc*sc*i*	linux-modules-broadcom-sta-raye	wl
--pci:v000014E4d0000432Dsv*sd*bc*sc*i*	linux-modules-broadcom-sta-raye	wl
--pci:v000014E4d00004358sv*sd*bc*sc*i*	linux-modules-broadcom-sta-raye	wl
--pci:v000014E4d00004359sv*sd*bc*sc*i*	linux-modules-broadcom-sta-raye	wl
--pci:v000014E4d00004365sv*sd*bc*sc*i*	linux-modules-broadcom-sta-raye	wl
--pci:v000014E4d000043A0sv*sd*bc*sc*i*	linux-modules-broadcom-sta-raye	wl
--pci:v000014E4d000043B1sv*sd*bc*sc*i*	linux-modules-broadcom-sta-raye	wl
--pci:v000014E4d00004727sv*sd*bc*sc*i*	linux-modules-broadcom-sta-raye	wl
-+pci:v000014E4d00004313sv*sd*bc*sc*i*	linux-raye-broadcom-wl	wl
+-pci:v000014E4d0000432Asv*sd*bc*sc*i*	linux-modules-broadcom-wl-raye	wl
+-pci:v000014E4d0000432Bsv*sd*bc*sc*i*	linux-modules-broadcom-wl-raye	wl
+-pci:v000014E4d0000432Dsv*sd*bc*sc*i*	linux-modules-broadcom-wl-raye	wl
+-pci:v000014E4d00004358sv*sd*bc*sc*i*	linux-modules-broadcom-wl-raye	wl
+-pci:v000014E4d00004359sv*sd*bc*sc*i*	linux-modules-broadcom-wl-raye	wl
+-pci:v000014E4d00004365sv*sd*bc*sc*i*	linux-modules-broadcom-wl-raye	wl
+-pci:v000014E4d000043A0sv*sd*bc*sc*i*	linux-modules-broadcom-wl-raye	wl
+-pci:v000014E4d000043B1sv*sd*bc*sc*i*	linux-modules-broadcom-wl-raye	wl
 +pci:v000014E4d0000432Asv*sd*bc*sc*i*	linux-raye-broadcom-wl	wl
 +pci:v000014E4d0000432Bsv*sd*bc*sc*i*	linux-raye-broadcom-wl	wl
 +pci:v000014E4d0000432Dsv*sd*bc*sc*i*	linux-raye-broadcom-wl	wl
@@ -148,9 +290,10 @@
 +pci:v000014E4d00004365sv*sd*bc*sc*i*	linux-raye-broadcom-wl	wl
 +pci:v000014E4d000043A0sv*sd*bc*sc*i*	linux-raye-broadcom-wl	wl
 +pci:v000014E4d000043B1sv*sd*bc*sc*i*	linux-raye-broadcom-wl	wl
-+pci:v000014E4d00004727sv*sd*bc*sc*i*	linux-raye-broadcom-wl	wl
---- a/drivers/tests/test_hw_drivers.py
-+++ b/drivers/tests/test_hw_drivers.py
+diff --git a/release/drivers/tests/test_hw_drivers.py b/release/drivers/tests/test_hw_drivers.py
+index b5e4847..f600b5d 100644
+--- a/release/drivers/tests/test_hw_drivers.py
++++ b/release/drivers/tests/test_hw_drivers.py
 @@ -1,6 +1,6 @@
  """raye-hw-drivers: a device the Raye kernel has no driver for in its tree
 -(a Broadcom BCM4360 Wi-Fi card, say) gets Raye's signed out-of-tree module
@@ -159,17 +302,17 @@
 +by itself, from the index kernel/oot builds. Never DKMS, never on another
  kernel (the modules are built for the Raye kernel). Outside commands are
  stubs on PATH that log what they were asked."""
- import subprocess
-@@ -9,7 +9,7 @@
+ import fnmatch
+@@ -13,7 +13,7 @@ import pytest
  DRIVERS = Path(__file__).resolve().parents[1]
  SCRIPT = DRIVERS / "raye-hw-drivers"
  INDEX = DRIVERS / "raye-modules.index"
 -RAYE = "7.0.14-44r4-raye"
-+RAYE = "7.3.8-1-raye"
++RAYE = "7.3.11-1-raye"
  BCM4360 = "pci:v000014E4d000043A0sv0000106Bsd00000117bc02sc80i00"
  INTEL_NIC = "pci:v00008086d00001533sv00008086sd00000001bc02sc00i00"
  
-@@ -31,11 +31,11 @@
+@@ -35,11 +35,11 @@ class PC:
          self.installed = tmp / "installed"
          self.installed.write_text(installed)
          log = f'echo "$(basename "$0") $*" >> {self.log}\n'
@@ -180,12 +323,20 @@
 -        self.stub("dpkg-query", "#!/bin/sh\n" + log +
 -                  f'for p; do :; done; grep -qx "$p" {self.installed} && echo "ii " || exit 1\n')
 +        # what is installed is in "installed"; everything else works
-+        self.pacman = "#!/bin/sh\n" + log + f'[ "$1" != -Qq ] || exec grep -qx "$2" {self.installed}\n'
++        self.pacman = "#!/bin/sh\n" + log + f'[ "$1" != -Qq ] || exec grep -x "$2" {self.installed}\n'
 +        self.stub("pacman", self.pacman)
  
      def stub(self, name, text):
          p = self.bin / name
-@@ -50,8 +50,8 @@
+@@ -48,14 +48,15 @@ class PC:
+ 
+     def run(self, *args, release=RAYE, index=INDEX):
+         env = {"PATH": f"{self.bin}:/usr/bin:/bin", "RAYE_DRIVERS_STATE": str(self.state),
+-               "RAYE_SYS": str(self.sys), "RAYE_FIRMWARE": str(self.tmp / "firmware"), "RAYE_KERNEL_DEBS": str(self.tmp / "debs"), "RAYE_UNAME_R": release, "RAYE_HW_INDEX": str(index)}
++               "RAYE_SYS": str(self.sys), "RAYE_FIRMWARE": str(self.tmp / "firmware"), "RAYE_PACMAN_LOCK": str(self.tmp / "db.lck"), "RAYE_PATIENCE": "3",
++               "RAYE_UNAME_R": release, "RAYE_HW_INDEX": str(index)}
+         return subprocess.run(["sh", str(SCRIPT), *args], env=env, capture_output=True, text=True)
+ 
      def calls(self, name):
          return [l for l in self.log.read_text().splitlines() if l.split(" ", 1)[0] == name]
  
@@ -195,12 +346,80 @@
 +        return [l for l in self.calls("pacman") if l.split()[1] in ("-S", "-U")]
  
  
+ def test_a_card_with_a_working_free_driver_is_left_alone(tmp_path):
+@@ -65,7 +66,7 @@ def test_a_card_with_a_working_free_driver_is_left_alone(tmp_path):
+         pc = PC(tmp_path / str(n), devices=(f"pci:v000014E4d0000{dev}sv00001028sd00000010bc02sc80i00",))
+         assert pc.run("--needed").returncode == 1
+         assert pc.run().returncode == 0
+-        assert pc.apt_installs() == []
++        assert pc.installs() == []
+ 
+ 
+ BCM4322 = "pci:v000014E4d0000432Bsv0000103Csd0000137Fbc02sc80i00"
+@@ -86,7 +87,7 @@ def interface(pc, slot, below="", subsystem="pci", driver="b43"):
+ def left_alone(pc):
+     for args in ((), ("--again",)):
+         assert pc.run(*args).returncode == 0
+-    return pc.run("--needed").returncode == 1 and pc.calls("apt-get") == []
++    return pc.run("--needed").returncode == 1 and pc.installs() == []
+ 
+ 
+ def test_a_card_that_already_works_is_left_alone(tmp_path):
+@@ -106,13 +107,9 @@ def test_an_interface_of_another_card_does_not_stop_it(tmp_path):
+ 
+ def test_a_driver_set_up_by_hand_is_left_alone(tmp_path):
+     """also when the interface is not there yet, or the driver is not built for this kernel"""
+-    for name in ("firmware-b43-installer", "firmware-b43legacy-installer", "broadcom-sta-dkms", "bcmwl-kernel-source"):
++    for name in ("broadcom-wl", "broadcom-wl-dkms", "b43-firmware", "b43legacy-firmware"):
+         (tmp_path / name).mkdir()
+         assert left_alone(PC(tmp_path / name, devices=(BCM4322,), installed=f"{name}\n")), name
+-    (tmp_path / "half").mkdir()   # its own build failed: dpkg says iF
+-    pc = PC(tmp_path / "half", devices=(BCM4322,))
+-    pc.stub("dpkg-query", '#!/bin/sh\nfor p; do :; done; [ "$p" = broadcom-sta-dkms ] && echo "iF " || exit 1\n')
+-    assert left_alone(pc)
+     (tmp_path / "files").mkdir()
+     pc = PC(tmp_path / "files", devices=(BCM4322,))
+     (tmp_path / "files/firmware/b43").mkdir(parents=True)
+@@ -132,13 +129,20 @@ def test_a_wired_port_the_driver_would_switch_off_keeps_it_out(tmp_path):
+ 
+ 
+ def test_no_package_is_ever_removed_for_it(tmp_path):
++    # pacman answers "no" by itself when another package would have to go
+     pc = PC(tmp_path)
+     pc.run()
+-    assert all("--no-remove" in l for l in pc.apt_installs())
++    assert all("--noconfirm" in l and "--ask" not in l for l in pc.installs())
++
++
++def test_a_package_that_only_provides_the_name_is_not_the_driver(tmp_path):
++    pc = PC(tmp_path)
++    pc.stub("pacman", pc.pacman.replace(f'exec grep -x "$2" {pc.installed}', "exec echo some-other-package"))
++    assert pc.run("--needed").returncode == 0
+ 
+ 
+ def test_a_driver_the_person_removed_does_not_come_back_by_itself(tmp_path):
+-    for n, first in enumerate(("", "linux-modules-broadcom-wl-raye\n")):   # put in now, or by raye-base 1.0.48
++    for n, first in enumerate(("", "linux-raye-broadcom-wl\n")):   # put in now, or by raye-base 1.0.48
+         (tmp_path / str(n)).mkdir()
+         pc = PC(tmp_path / str(n), installed=first)
+         pc.run("--needed") if first else pc.run()
+@@ -146,9 +150,9 @@ def test_a_driver_the_person_removed_does_not_come_back_by_itself(tmp_path):
+         pc.log.write_text("")
+         assert pc.run("--needed").returncode == 1
+         pc.run()
+-        assert pc.apt_installs() == []
++        assert pc.installs() == []
+         pc.run("--again")
+-        assert len(pc.apt_installs()) == 1
++        assert len(pc.installs()) == 1
+ 
+ 
  def test_script_is_valid_sh():
-@@ -60,18 +60,18 @@
+@@ -157,18 +161,18 @@ def test_script_is_valid_sh():
  
  def test_the_index_ships_the_broadcom_cards_the_tree_cannot_drive():
      rows = [l.split("\t") for l in INDEX.read_text().splitlines() if l and not l.startswith("#")]
--    assert ["pci:v000014E4d000043A0sv*sd*bc*sc*i*", "linux-modules-broadcom-sta-raye", "wl"] in rows
+-    assert ["pci:v000014E4d000043A0sv*sd*bc*sc*i*", "linux-modules-broadcom-wl-raye", "wl"] in rows
 +    assert ["pci:v000014E4d000043A0sv*sd*bc*sc*i*", "linux-raye-broadcom-wl", "wl"] in rows
      for pattern, pkg, module in rows:
 -        assert pkg.startswith("linux-modules-") and pkg.endswith("-raye") and "dkms" not in pkg
@@ -214,13 +433,13 @@
      r = pc.run()
      assert r.returncode == 0, r.stderr
 -    [install] = pc.apt_installs()
--    assert install.endswith("install -y -q --no-install-recommends linux-modules-broadcom-sta-raye")
+-    assert install.endswith("install -y -q --no-install-recommends --no-remove linux-modules-broadcom-wl-raye")
 +    [install] = pc.installs()
 +    assert install.endswith("-S --noconfirm --needed linux-raye-broadcom-wl")
      assert pc.calls("modprobe") == ["modprobe wl"]
  
  
-@@ -79,54 +79,54 @@
+@@ -176,153 +180,105 @@ def test_nothing_to_do_without_such_a_device_and_no_network_asked(tmp_path):
      pc = PC(tmp_path, devices=(INTEL_NIC,))
      assert pc.run("--needed").returncode == 1
      assert pc.run().returncode == 0
@@ -229,7 +448,7 @@
  
  
  def test_already_installed_is_left_alone(tmp_path):
--    pc = PC(tmp_path, installed="linux-modules-broadcom-sta-raye\n")
+-    pc = PC(tmp_path, installed="linux-modules-broadcom-wl-raye\n")
 +    pc = PC(tmp_path, installed="linux-raye-broadcom-wl\n")
      assert pc.run("--needed").returncode == 1
      pc.run()
@@ -243,8 +462,8 @@
 -    assert pc.run("--needed", release="7.0.0-44-generic").returncode == 1
 -    pc.run(release="7.0.0-44-generic")
 -    assert pc.apt_installs() == []
-+    assert pc.run("--needed", release="7.3.10-arch1-1").returncode == 1
-+    pc.run(release="7.3.10-arch1-1")
++    assert pc.run("--needed", release="7.3.11-arch1-2").returncode == 1
++    pc.run(release="7.3.11-arch1-2")
 +    assert pc.installs() == []
  
  
@@ -265,7 +484,132 @@
      pc.stub("getent", "#!/bin/sh\nexit 2\n")
      assert pc.run().returncode == 75
 -    assert pc.apt_installs() == []
+-
+-
+-def offline(pc, release=RAYE):
+-    debs = pc.tmp / "debs"
+-    debs.mkdir()
+-    for name in ("wl-raye_7.0+raye4+6.30_amd64.deb", f"sta-{release}_6.30_amd64.deb"):
+-        (debs / f"linux-modules-broadcom-{name}").write_text("")
+-    pc.stub("getent", "#!/bin/sh\nexit 2\n")
+-    pc.stub("dpkg-deb", f"""#!/bin/sh
+-case $2 in *old*) echo linux-modules-broadcom-sta-6.0-raye ;; *) echo "linux-modules-broadcom-sta-{release} (= 6.30)" ;; esac
+-""")
 +    assert pc.installs() == []
+ 
+ 
+-def test_without_a_network_the_driver_comes_from_the_installation_files(tmp_path):
++def test_no_repository_has_it_yet(tmp_path):
+     pc = PC(tmp_path)
+-    offline(pc)
+-    r = pc.run()
+-    assert r.returncode == 0, r.stderr
+-    [install] = pc.apt_installs()
+-    # apt refuses local files with --no-download ("Pathname to install is not absolute")
+-    assert "--no-download" not in install and "--no-remove" in install
+-    assert "Dir::State::lists=" in install
+-    assert f"/debs/linux-modules-broadcom-sta-{RAYE}_6.30_amd64.deb" in install
+-    assert "/debs/linux-modules-broadcom-wl-raye_7.0" in install
+-    assert pc.calls("modprobe") == ["modprobe wl"]
+-    assert not any(" update" in c for c in pc.calls("apt-get"))
+-
+-
+-def test_the_metapackage_of_the_running_kernel_is_picked_among_several(tmp_path):
+-    pc = PC(tmp_path)
+-    offline(pc)
+-    (pc.tmp / "debs/linux-modules-broadcom-wl-raye_6.0+old_amd64.deb").write_text("")
++    pc.stub("pacman", pc.pacman + '[ "$1" != -Si ]\n')
+     assert pc.run().returncode == 0
+-    [install] = pc.apt_installs()
+-    assert "+old" not in install
++    assert pc.installs() == [] and pc.run("--needed").returncode == 0
+ 
+ 
+-def test_an_archive_that_fails_falls_back_to_the_files(tmp_path):
++def test_setup_brings_the_file(tmp_path):
+     pc = PC(tmp_path)
+-    offline(pc)
+-    pc.stub("getent", "#!/bin/sh\nexit 0\n")
+-    pc.stub("apt-get", f'#!/bin/sh\necho "apt-get $*" >> {pc.log}\ncase "$*" in *.deb*) exit 0 ;; esac\nexit 100\n')
+-    assert pc.run().returncode == 0
+-    assert (pc.state / "hw-drivers-tried").read_text() == "linux-modules-broadcom-wl-raye\n"
++    pc.stub("getent", "#!/bin/sh\nexit 2\n")
++    folder = tmp_path / "with space"
++    folder.mkdir()
++    for name in ("linux-raye-broadcom-wl-6.30-1-x86_64", "linux-raye-other-1-1-x86_64"):
++        (folder / f"{name}.pkg.tar.zst").touch()
++    assert pc.run("--files", str(folder)).returncode == 0
++    assert pc.installs() == [f"pacman -U --noconfirm --needed {folder}/linux-raye-broadcom-wl-6.30-1-x86_64.pkg.tar.zst"]
++    assert pc.calls("modprobe") == []          # the running system is the stick
+ 
+ 
+ def test_a_broken_source_does_not_keep_the_driver_out_or_loop(tmp_path):
+     pc = PC(tmp_path)
+-    log = f'echo "apt-get $*" >> {pc.log}\n'
+-    pc.stub("apt-get", "#!/bin/sh\n" + log + 'case "$*" in *update*) exit 100 ;; esac\nexit 0\n')
++    pc.stub("pacman", pc.pacman + '[ "$1" != -Sy ]\n')
+     assert pc.run().returncode == 0
+-    assert len(pc.apt_installs()) == 1
++    assert len(pc.installs()) == 1
+     # online and the package cannot come: not every minute, but at the next start
+     (tmp_path / "2").mkdir()
+     pc = PC(tmp_path / "2")
+-    pc.stub("apt-get", "#!/bin/sh\nexit 100\n")
++    pc.stub("pacman", pc.pacman + 'case $1 in -Sy | -S) exit 1 ;; esac\n')
+     assert pc.run().returncode == 1
+     assert pc.run("--needed").returncode == 0
+ 
+ 
+ def test_a_busy_package_manager_is_waited_for(tmp_path):
+-    """raye-drivers or apt's daily run can hold the lock at the same start"""
++    """raye-drivers or an update can hold pacman at the same start"""
+     pc = PC(tmp_path)
++    lock = tmp_path / "db.lck"
++    pc.stub("pacman", pc.pacman + f'case $1 in -S*) [ ! -e "{lock}" ] ;; esac\n')
++    lock.touch()
++    pc.stub("sleep", f'#!/bin/sh\necho "sleep $*" >> {pc.log}\nrm "{lock}"\n')
+     assert pc.run().returncode == 0
+-    assert "DPkg::Lock::Timeout=600" in pc.apt_installs()[0]
+-    (tmp_path / "off").mkdir()
+-    pc = PC(tmp_path / "off")
+-    offline(pc)
+-    assert pc.run().returncode == 0
+-    assert "DPkg::Lock::Timeout=600" in pc.apt_installs()[0]
+-
+-
+-def test_the_v3_kernel_gets_its_own_build_too(tmp_path):
+-    v3 = "7.3.8-r1v3-raye"
+-    pc = PC(tmp_path)
+-    assert pc.run(release=v3).returncode == 0
+-    assert [i.rsplit(" ", 1)[1] for i in pc.apt_installs()] == [
+-        "linux-modules-broadcom-wl-raye", "raye-kernel-v3-modules-broadcom-wl"]
+-    assert pc.calls("modprobe") == ["modprobe wl"] * 2
+-    # the driver of the other kernel alone is not enough
+-    (tmp_path / "half").mkdir()
+-    pc = PC(tmp_path / "half", installed="linux-modules-broadcom-wl-raye\n")
+-    assert pc.run("--needed", release=v3).returncode == 0
+-    assert pc.run("--needed").returncode == 1
+-
++    assert pc.calls("sleep") == ["sleep 1"] and len(pc.installs()) == 1
+ 
+-def test_files_for_another_kernel_wait_for_the_network(tmp_path):
+-    pc = PC(tmp_path)
+-    offline(pc, release="7.3.10-r1-raye")
+-    assert pc.run().returncode == 75
+-    assert pc.apt_installs() == []
+ 
+-
+-def test_files_that_do_not_install_wait_for_the_network(tmp_path):
++def test_a_lock_nobody_takes_away_does_not_hold_it_forever(tmp_path):
+     pc = PC(tmp_path)
+-    offline(pc)
+-    pc.stub("apt-get", "#!/bin/sh\nexit 100\n")
+-    assert pc.run().returncode == 75
+-    assert not (pc.state / "hw-drivers-tried").exists()
++    (tmp_path / "db.lck").touch()
++    pc.stub("sleep", f'#!/bin/sh\necho "sleep $*" >> {pc.log}\n')
++    pc.run()
++    assert len(pc.calls("sleep")) == 3
  
  
  def test_a_failed_install_is_not_retried_at_every_start_but_settings_retries(tmp_path):
@@ -283,34 +627,41 @@
  def test_list_names_the_device_for_settings(tmp_path):
      pc = PC(tmp_path)
      r = pc.run("--list")
--    assert r.stdout == "linux-modules-broadcom-sta-raye\twl\t0000:01:00.0\n"
+-    assert r.stdout == "linux-modules-broadcom-wl-raye\twl\t0000:01:00.0\n"
 +    assert r.stdout == "linux-raye-broadcom-wl\twl\t0000:01:00.0\n"
  
  
  def test_plugged_in_devices_and_the_settings_check_run_it():
-@@ -138,8 +138,20 @@
-     assert "ExecStart=-/usr/libexec/raye-hw-drivers --again" in check
+@@ -346,7 +302,7 @@ def test_the_index_is_read_once_whatever_the_number_of_devices(tmp_path):
+     pc = PC(tmp_path, devices=(INTEL_NIC,) * 30 + (BCM4360,))
+     pc.stub("grep", f'#!/bin/sh\necho x >> "{tmp_path}/greps"\nexec /usr/bin/grep "$@"\n')
+     r = pc.run("--list")
+-    assert r.stdout.startswith("linux-modules-broadcom-wl-raye\twl\t")
++    assert r.stdout.startswith("linux-raye-broadcom-wl\twl\t")
+     assert (tmp_path / "greps").read_text().count("x") == 1
  
  
+@@ -354,10 +310,3 @@ def test_the_index_is_read_once_whatever_the_number_of_devices(tmp_path):
+ def test_the_sign_in_screen_comes_first(unit):
+     text = (DRIVERS / unit).read_text()
+     assert re.search(r"^After=.*\bmulti-user.target graphical.target$", text, re.M)
+-
+-
 -def test_the_unit_is_never_started_by_the_package():
 -    # started from dpkg it would wait on apt's own lock
 -    paths = (DRIVERS.parents[1] / "debian" / "raye-release-paths").read_text()
 -    line = [l for l in paths.splitlines() if "raye-hw-drivers.service" in l][0]
 -    assert line.split()[-1] == "no-start"
-+def test_no_repository_has_it_yet(tmp_path):
-+    pc = PC(tmp_path)
-+    pc.stub("pacman", pc.pacman + '[ "$1" != -Si ]\n')
-+    assert pc.run().returncode == 0
-+    assert pc.installs() == [] and pc.run("--needed").returncode == 0
-+
-+
-+def test_setup_brings_the_file(tmp_path):
-+    pc = PC(tmp_path)
-+    pc.stub("getent", "#!/bin/sh\nexit 2\n")
-+    folder = tmp_path / "with space"
-+    folder.mkdir()
-+    for name in ("linux-raye-broadcom-wl-6.30-1-x86_64", "linux-raye-other-1-1-x86_64"):
-+        (folder / f"{name}.pkg.tar.zst").touch()
-+    assert pc.run("--files", str(folder)).returncode == 0
-+    assert pc.installs() == [f"pacman -U --noconfirm --needed {folder}/linux-raye-broadcom-wl-6.30-1-x86_64.pkg.tar.zst"]
-+    assert pc.calls("modprobe") == []          # the running system is the stick
+diff --git a/release/drivers/tests/test_hw_notice.py b/release/drivers/tests/test_hw_notice.py
+index 977d92e..4fa5b04 100644
+--- a/release/drivers/tests/test_hw_notice.py
++++ b/release/drivers/tests/test_hw_notice.py
+@@ -195,7 +195,7 @@ def test_plan_for_a_card_raye_has_a_driver_for(hw, release, installed, tried, pl
+ def test_plan_for_an_nvidia_card_raye_installs_the_driver_for(hw):
+     a = hw.Device("graphics", pathlib.Path("/sys/x/0000:01:00.0"), "pci:v000010DEd00002C02sv")
+     assert hw.plan(a, {}, "7.3-raye", set(), set()) == "wait"
+-    assert hw.plan(a, {}, "7.3-raye", {"nvidia-driver-620-open"}, set()) == "report"
++    assert hw.plan(a, {}, "7.3-raye", {"nvidia-utils"}, set()) == "report"
+ 
+ 
+ def test_the_report_has_no_addresses_serials_or_names(hw):

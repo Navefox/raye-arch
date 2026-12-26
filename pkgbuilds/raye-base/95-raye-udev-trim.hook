@@ -1,0 +1,14 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Path
+Target = usr/lib/raye/raye-udev-trim
+Target = usr/lib/udev/rules.d/40-usb_modeswitch.rules
+Target = usr/lib/udev/rules.d/77-mm-qdl-device-blacklist.rules
+Target = usr/lib/udev/rules.d/99-systemd.rules
+
+[Action]
+Description = Shortening the device rules every start reads...
+When = PostTransaction
+Exec = /usr/bin/sh -c '[ ! -e /usr/lib/raye/raye-udev-trim ] || exec /usr/lib/raye/raye-udev-trim'
