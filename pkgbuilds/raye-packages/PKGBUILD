@@ -7,17 +7,17 @@
 
 pkgname=raye-packages
 pkgver=1.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Tells Raye's programs about the installed packages"
 arch=('any')
 url="https://github.com/Raye-Linux/raye-arch"
 license=('GPL-3.0-or-later')
-depends=('pacman' 'python')
+depends=('pacman' 'pciutils' 'python')
 checkdepends=('python-pytest')
 source=('raye_packages.py'
         'test_raye_packages.py')
-sha256sums=('e49dc102adbbbbe03877de9e38a802485d470fae2b9070294df82a8295094bc3'
-            'cb6bce8c012537cb737f1e847fca66fbac3265b9a6547740e8d5f2c5431c471f')
+sha256sums=('4e3ee1cccf913873b842144f1b591ef19fee9b9756889c16e5fc465f90df2dc9'
+            '6acd9dd1a8e19f3dd45f68202ef6abd6200ccdd6c65bbb16ecbcfec067152fbc')
 
 check() {
   python -m pytest -q -p no:cacheprovider test_raye_packages.py
@@ -26,7 +26,7 @@ check() {
 package() {
   install -Dm755 raye_packages.py "$pkgdir/usr/lib/raye/raye_packages.py"
   local _name
-  for _name in raye-packages raye-dpkg-query raye-apt-cache raye-apt-get; do
+  for _name in raye-packages raye-{dpkg-query,apt-cache,apt-get,ubuntu-drivers}; do
     ln -s raye_packages.py "$pkgdir/usr/lib/raye/$_name"
   done
 }

@@ -17,10 +17,14 @@ def world(tmp_path):
     root = tmp_path / "root"
     (root / "usr/bin").mkdir(parents=True)
     (root / "bin").symlink_to("usr/bin")
-    for name in ("dpkg-query", "apt-cache", "apt-get"):
+    for name in ("dpkg-query", "apt-cache", "apt-get", "ubuntu-drivers"):
         (tmp_path / f"raye-{name}").symlink_to(SCRIPT)
 
     class World:
+        def says(self, command, text):
+            (root / "says").mkdir(exist_ok=True)
+            (root / "says" / command).write_text(text)
+
         def add(self, name, version="1.0-1", depends=(), provides=(), files=(), size=2048,
                 packager=ARCH, validation="pgp", backup=()):
             d = root / f"var/lib/pacman/local/{name}-{version}"
@@ -132,3 +136,41 @@ def test_who_made_it(world, packager, validation, want):
 
 def test_a_file_of_no_package_has_no_maker(world):
     assert world.ask("raye-packages", "publisher", "/tmp/setup").returncode == 1
+
+
+def card(slot, maker, model, kind="VGA compatible controller [0300]"):
+    return f"Slot:\t{slot}\nClass:\t{kind}\nVendor:\t{maker}\nDevice:\t{model}\nRev:\ta1\n\n"
+
+
+NVIDIA = "NVIDIA Corporation [10de]"
+RTX = card("0000:01:00.0", NVIDIA, "GB203 [GeForce RTX 5070 Ti] [2c05]")
+OFFER = """== 0000:01:00.0 ==
+vendor   : NVIDIA Corporation
+model    : GB203 [GeForce RTX 5070 Ti]
+driver   : raye-nvidia - distro non-free recommended
+driver   : nouveau - distro free builtin
+"""
+
+
+def test_the_driver_of_an_nvidia_card(world):
+    sound = card("0000:01:00.1", NVIDIA, "GB203 Audio [22e9]", "Audio device [0403]")
+    amd = card("0000:03:00.0", "AMD/ATI [1002]", "Navi 21 [73bf]")
+    world.says("lspci -Dvmmnn", amd + RTX + sound + RTX.replace("01:00", "07:00"))
+    assert world.ask("ubuntu-drivers", "devices").stdout == ""      # nowhere to get it from
+    world.says("pacman -Si", "Name : raye-nvidia\n")
+    r = world.ask("ubuntu-drivers", "devices")
+    assert (r.stdout, r.returncode) == (OFFER, 0)
+    assert world.ask("ubuntu-drivers", "list").stdout == ""
+
+
+def test_an_installed_driver_is_shown_without_a_repository(world):
+    world.says("lspci -Dvmmnn", RTX)
+    world.add("raye-nvidia", packager=OURS)
+    assert world.ask("ubuntu-drivers", "devices").stdout == OFFER
+
+
+def test_an_older_card_has_no_other_driver(world):
+    world.says("lspci -Dvmmnn", card("0000:01:00.0", NVIDIA, "GP106 [GeForce GTX 1060 6GB] [1c03]"))
+    world.says("pacman -Si", "Name : raye-nvidia\n")
+    r = world.ask("ubuntu-drivers", "devices")
+    assert (r.stdout, r.returncode, r.stderr) == ("", 0, "")

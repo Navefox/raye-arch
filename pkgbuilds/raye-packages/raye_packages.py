@@ -12,6 +12,8 @@ the answers come from pacman's own files, in the form those programs read:
   raye-apt-cache depends --recurse NAME...
                                           all that these packages need
   raye-apt-get --simulate remove NAME     all that would leave with it
+  raye-ubuntu-drivers devices             the graphics cards there is another
+                                          driver for, and the drivers
   raye-packages publisher FILE            who made it; nothing when unknown
 
 It only reads, and anyone may run it. RAYE_PACKAGES_ROOT stands for / in the
@@ -25,6 +27,7 @@ import sys
 ROOT = os.environ.get("RAYE_PACKAGES_ROOT", "")
 US = "Raye Arch"
 OUR_REPOSITORIES = {"core", "extra", "multilib", "raye"}
+NVIDIA_DRIVER = "raye-nvidia"
 DEPENDENCY = re.compile(r"^([^<>=:]+)(?:(<=|>=|<|>|=)([^:]+))?")
 
 
@@ -307,6 +310,44 @@ def apt_get(args):
     return 0
 
 
+def _ask(*command):
+    """What a program prints, "" when it cannot. The tests have a file for it."""
+    if ROOT:
+        try:
+            with open(os.path.join(ROOT, "says", " ".join(command[:2]))) as f:
+                return f.read()
+        except OSError:
+            return ""
+    try:
+        r = subprocess.run(["/usr/bin/" + command[0], *command[1:]], capture_output=True, text=True,
+                           env={"LC_ALL": "C", "PATH": "/usr/bin"}, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return r.stdout if r.returncode == 0 else ""
+
+
+def ubuntu_drivers(args):
+    """NVIDIA's driver, for the cards it runs: the ones raye-drivers (raye-base)
+    installs it for by itself. All other drivers are part of the kernel. Two
+    cards of one kind are named once."""
+    if args[:1] != ["devices"]:
+        return 0            # "list": no driver has packages of modules to choose
+    seen = set()
+    for block in _ask("lspci", "-Dvmmnn").strip().split("\n\n"):
+        card = dict(line.split(":\t", 1) for line in block.splitlines() if ":\t" in line)
+        kind, maker, model = (re.match(r"(.*) \[([0-9a-f]{4})\]$", card.get(k, "")) for k in ("Class", "Vendor", "Device"))
+        if not (kind and maker and model) or kind[2][:2] != "03" or maker[2] != "10de" \
+                or int(model[2], 16) < 0x1e00 or model[2] in seen:
+            continue
+        if not seen and NVIDIA_DRIVER not in installed() and not _ask("pacman", "-Si", NVIDIA_DRIVER):
+            return 0        # no repository of this PC has it
+        seen.add(model[2])
+        print(f"== {card.get('Slot', '')} ==\nvendor   : {maker[1]}\nmodel    : {model[1]}\n"
+              f"driver   : {NVIDIA_DRIVER} - distro non-free recommended\n"
+              "driver   : nouveau - distro free builtin")
+    return 0
+
+
 def main(argv):
     called = os.path.basename(argv[0])
     if called == "raye-dpkg-query":
@@ -315,6 +356,8 @@ def main(argv):
         return apt_cache(argv[1:])
     if called == "raye-apt-get":
         return apt_get(argv[1:])
+    if called == "raye-ubuntu-drivers":
+        return ubuntu_drivers(argv[1:])
     if len(argv) == 3 and argv[1] == "publisher":
         packages = installed()
         owner = owners([argv[2]], packages).get(argv[2])
