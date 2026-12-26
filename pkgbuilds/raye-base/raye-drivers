@@ -1,0 +1,100 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Installs the graphics driver this computer needs that the base system does
+# not carry: NVIDIA's. The Arch side of upstream's program of the same name,
+# with the same options, the same files and the same answers.
+#
+# It looks once, and again when the graphics cards of the PC change (a new
+# card, a disk moved to another PC): the cards it saw are kept in
+# drivers-hardware. A driver that is already there is kept as it is.
+#
+#   raye-drivers                  look, install
+#   raye-drivers --again          look even if done once already
+#   raye-drivers --needed         exit 0 when there is something to do at this
+#                                 start (raye-drivers.service's ExecCondition)
+#   raye-drivers --files FOLDER   from the packages in this folder, without a
+#                                 network (Raye Setup)
+#
+# Exit 75 means "try again later" (no network yet).
+set -u
+state=${RAYE_DRIVERS_STATE:-/var/lib/raye}
+sys=${RAYE_SYS:-/sys}
+done_file=$state/drivers-done
+hardware_file=$state/drivers-hardware
+driver=raye-nvidia
+mode=${1:-}
+
+# the graphics cards of this PC, "vendor:device" one per line, sorted
+cards() {
+    for dev in "$sys"/bus/pci/devices/*; do
+        [ -r "$dev/class" ] || continue
+        read -r class < "$dev/class" || continue
+        case $class in 0x03*) ;; *) continue ;; esac
+        read -r vendor < "$dev/vendor" 2>/dev/null || continue
+        read -r device < "$dev/device" 2>/dev/null || continue
+        echo "$vendor:$device"
+    done | sort -u
+}
+
+record_cards() { mkdir -p "$state" && cards > "$hardware_file"; }
+
+cards_changed() {
+    [ -e "$hardware_file" ] || return 1
+    [ "$(cards)" != "$(cat "$hardware_file")" ]
+}
+
+# The driver runs every NVIDIA card since the GTX 16 and RTX 20 series. The
+# numbers of cards only ever go up, and those begin at 1e00: the recipe of
+# linux-raye-nvidia-open compares this with NVIDIA's own list. Older cards
+# stay on the open driver of the kernel.
+card_with_driver() {
+    for card in $(cards); do
+        case $card in
+            0x10de:0x[0-9a-f][0-9a-f][0-9a-f][0-9a-f])
+                [ $((${card#*:})) -ge $((0x1e00)) ] && return 0 ;;
+        esac
+    done
+    return 1
+}
+
+# any package with NVIDIA's modules, whichever kernel they are for
+driver_installed() { pacman -T NVIDIA-MODULE >/dev/null 2>&1; }
+
+if [ "$mode" = --needed ]; then
+    [ -e "$done_file" ] || exit 0
+    [ -e "$hardware_file" ] || { record_cards; exit 1; }
+    cards_changed
+    exit
+fi
+
+changed=
+cards_changed && changed=yes
+if [ -z "$mode" ] && [ -z "$changed" ] && [ -e "$done_file" ]; then exit 0; fi
+
+finish() { mkdir -p "$state"; echo "$1" > "$done_file"; record_cards; echo "raye-drivers: $1"; exit 0; }
+
+driver_installed && finish "kept the installed NVIDIA driver"
+card_with_driver || finish "nothing to install"
+
+if [ "$mode" = --files ]; then
+    set -- "${2:?a folder}"/*.pkg.tar.zst
+    [ -e "$1" ] || { echo "raye-drivers: no driver in that folder" >&2; exit 1; }
+    pacman -U --noconfirm --needed "$@" || exit 1
+    # what only came with the driver leaves with it
+    for file; do
+        name=$(pacman -Qpq "$file") || continue
+        [ "$name" = "$driver" ] || pacman -D -q --asdeps "$name" >/dev/null
+    done
+    finish "installed $driver"
+fi
+
+getent hosts geo.mirror.pkgbuild.com >/dev/null 2>&1 || exit 75
+pacman -Sy >/dev/null || exit 75
+if ! pacman -Si "$driver" >/dev/null 2>&1; then
+    # not done: the next start looks again
+    echo "raye-drivers: no repository on this PC has $driver yet" >&2
+    exit 0
+fi
+pacman -S --noconfirm --needed "$driver" || exit 1
+finish "installed $driver"

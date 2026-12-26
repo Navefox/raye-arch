@@ -1,0 +1,19 @@
+[Unit]
+Description=Install the graphics driver this computer needs
+# Not on the stick: there it would only fill the memory.
+ConditionKernelCommandLine=!archisobasedir
+# No network-online.target: it would hold every start until there is a
+# network. The program waits for one itself, and only when it needs it.
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+# not done yet, or new graphics cards; anything else skips this at once
+ExecCondition=/usr/lib/raye/raye-drivers --needed
+ExecStartPre=-/usr/bin/nm-online -q -t 60
+ExecStart=/usr/lib/raye/raye-drivers
+SuccessExitStatus=75
+TimeoutStartSec=20min
+
+[Install]
+WantedBy=multi-user.target
