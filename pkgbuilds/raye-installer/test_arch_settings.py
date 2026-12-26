@@ -84,10 +84,10 @@ def test_every_script_is_shipped_and_can_run(step):
 
 @pytest.mark.parametrize("first,then,why", [
     ("rayedisk", "mount", "the partitions have to be there"),
-    ("mount", "unpackfs", "or the copy lands in memory"),
-    ("unpackfs", "shellprocess@raye_prepare", "it works on the copy"),
-    ("unpackfs", "fstab", "the copy would replace it"),
-    ("unpackfs", "machineid", "the copy would replace it"),
+    ("mount", "rayecopy", "or the copy lands in memory"),
+    ("rayecopy", "shellprocess@raye_prepare", "it works on the copy"),
+    ("rayecopy", "fstab", "the copy would replace it"),
+    ("rayecopy", "machineid", "the copy would replace it"),
     ("shellprocess@raye_prepare", "localecfg", "it turns on a line of the list of languages"),
     ("localeq", "localecfg", "it writes the locale that was chosen"),
     ("usersq", "rayesetupchoices", "it writes in the person's home"),
@@ -104,8 +104,8 @@ def test_the_order_of_the_steps(first, then, why):
     assert RUN.index(first) < RUN.index(then), why
 
 
-def test_the_disk_is_let_go_last():
-    assert RUN[0] == "rayedisk" and RUN[-1] == "umount"
+def test_the_disk_is_let_go_and_locked_last():
+    assert RUN[0] == "rayedisk" and RUN[-2:] == ["umount", "rayedisklock"]
     assert read("umount.conf")["emergency"] is True
 
 
@@ -121,9 +121,8 @@ def test_what_grub_needs_inside_the_new_system():
 
 
 def test_the_copy_is_the_image_and_not_the_running_session():
-    entries = read("unpackfs.conf")["unpack"]
-    assert [(e["source"], e["sourcefs"], e["destination"]) for e in entries] == \
-        [("/run/archiso/airootfs", "file", "")]
+    job = (OURS / "rayecopy/main.py").read_text()
+    assert 'IMAGE = "/run/archiso/airootfs"\n' in job and '"bind,ro", IMAGE' in job
 
 
 def test_nobody_gets_in_without_the_password():

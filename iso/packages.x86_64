@@ -57,9 +57,6 @@ tesseract
 tesseract-data-eng
 tesseract-data-fra
 
-# Games.
-scx-tools
-
 # Only in the live image: what starts it, and the installer.
 mkinitcpio-archiso
 calamares

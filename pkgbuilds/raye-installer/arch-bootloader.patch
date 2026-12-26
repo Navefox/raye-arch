@@ -232,7 +232,7 @@ index a56c221..730479b 100644
 -    assert (esp / "EFI/BOOT/grubx64.efi").read_bytes() == b"GRUB"
 -    assert (esp / "EFI/BOOT/mmx64.efi").read_bytes() == b"MM"
 diff --git a/usr/lib/calamares/modules/bootloader/main.py b/usr/lib/calamares/modules/bootloader/main.py
-index 112c5f0..decff48 100755
+index 351e0c9..71f78a2 100755
 --- a/usr/lib/calamares/modules/bootloader/main.py
 +++ b/usr/lib/calamares/modules/bootloader/main.py
 @@ -2,11 +2,13 @@

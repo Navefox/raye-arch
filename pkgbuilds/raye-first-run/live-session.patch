@@ -1,29 +1,37 @@
---- a/app/firstrun/main.cpp
-+++ b/app/firstrun/main.cpp
-@@ -129,6 +129,10 @@
-     QGuiApplication::setDesktopFileName(QStringLiteral("raye-first-run"));
- 
-     const bool manual = app.arguments().contains(QStringLiteral("--welcome"));
-+    QFile cmdline(QStringLiteral("/proc/cmdline"));
-+    if (!manual && cmdline.open(QIODevice::ReadOnly) && FirstRun::liveSession(cmdline.readAll()))
-+        return 0;
-+
-     Keeper keeper;
-     const QString key = manual || QFile::exists(FirstRun::recoveryStamp()) ? QString() : keeper.readKey();
-     if (!manual && key.isEmpty() && QFile::exists(FirstRun::welcomeStamp()))
+diff --git a/app/firstrun/stamps.h b/app/firstrun/stamps.h
+index b02ed8e..4f18e32 100644
 --- a/app/firstrun/stamps.h
 +++ b/app/firstrun/stamps.h
-@@ -33,6 +33,13 @@
+@@ -33,11 +33,11 @@ inline bool writeStamp(const QString &path, const QByteArray &contents)
          && stamp.write(contents) == contents.size() && stamp.commit();
  }
  
+-// The ISO boots with boot=casper: nobody has installed anything yet, so
+-// there is no first sign-in to welcome.
 +// The live image starts with archisobasedir=: nobody has installed anything
 +// yet, so there is no first sign-in to welcome.
-+inline bool liveSession(const QByteArray &cmdline)
-+{
-+    return (' ' + cmdline.simplified()).contains(" archisobasedir=");
-+}
-+
- inline bool markWelcomeDone()
+ inline bool liveSession(const QByteArray &cmdline)
  {
-     return writeStamp(welcomeStamp(), "done\n");
+-    return cmdline.simplified().split(' ').contains("boot=casper");
++    return (' ' + cmdline.simplified()).contains(" archisobasedir=");
+ }
+ 
+ inline bool markWelcomeDone()
+diff --git a/app/firstrun/tst_welcome_stamp.cpp b/app/firstrun/tst_welcome_stamp.cpp
+index 4799237..f30b78a 100644
+--- a/app/firstrun/tst_welcome_stamp.cpp
++++ b/app/firstrun/tst_welcome_stamp.cpp
+@@ -13,10 +13,10 @@ int main(int argc, char *argv[])
+         return 1;
+ 
+     // the ISO's own session is not a first sign-in; an installed system is
+-    if (!FirstRun::liveSession("BOOT_IMAGE=/casper/vmlinuz boot=casper quiet splash ---\n")
+-        || !FirstRun::liveSession("boot=casper")
++    if (!FirstRun::liveSession("BOOT_IMAGE=/raye/boot/x86_64/vmlinuz-linux-raye archisobasedir=raye quiet splash\n")
++        || !FirstRun::liveSession("archisobasedir=raye")
+         || FirstRun::liveSession("BOOT_IMAGE=/boot/vmlinuz root=UUID=1 ro quiet")
+-        || FirstRun::liveSession("root=/dev/sda2 note=boot=casper-old")
++        || FirstRun::liveSession("root=/dev/sda2 note=archisobasedir=raye")
+         || FirstRun::liveSession(QByteArray()))
+         return 1;
+ 

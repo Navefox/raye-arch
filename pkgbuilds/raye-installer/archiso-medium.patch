@@ -1,5 +1,5 @@
 diff --git a/usr/lib/calamares/modules/bootloader/main.py b/usr/lib/calamares/modules/bootloader/main.py
-index d330a11..112c5f0 100755
+index cf73bea..351e0c9 100755
 --- a/usr/lib/calamares/modules/bootloader/main.py
 +++ b/usr/lib/calamares/modules/bootloader/main.py
 @@ -8,21 +8,30 @@ verifies required target GRUB/shim packages and target disk safety before
@@ -64,18 +64,18 @@ index d330a11..112c5f0 100755
          try:
              proc = subprocess.run(
 diff --git a/usr/lib/calamares/modules/rayedisk/rayedisk_probe.py b/usr/lib/calamares/modules/rayedisk/rayedisk_probe.py
-index afb6971..93108b7 100644
+index 6fda5a1..f6f710c 100644
 --- a/usr/lib/calamares/modules/rayedisk/rayedisk_probe.py
 +++ b/usr/lib/calamares/modules/rayedisk/rayedisk_probe.py
-@@ -13,6 +13,7 @@ import subprocess
+@@ -14,6 +14,7 @@ import time
  
  import rayedisk_extras as extras
  import rayedisk_keep as keep
 +import rayedisk_live
+ import rayedisk_where as place
  from rayedisk_core import (ESP_TYPE, HIDDEN_TYPES, LINUX_FS, Refused, btrfs_info, bytes_of_ntfsresize,
                             ext_info, ext_minimum)
- 
-@@ -25,7 +26,8 @@ def look_dir():
+@@ -27,7 +28,8 @@ def look_dir():
      # the tests point it at a folder of their own
      return os.environ.get("RAYE_LOOK_DIR") or LOOK_DIR
  
@@ -85,7 +85,7 @@ index afb6971..93108b7 100644
  # lsblk calls these "disk" too; zram is the live session's own memory
  NOT_DISKS = ("/dev/zram", "/dev/ram", "/dev/loop")
  
-@@ -186,9 +188,12 @@ def _unknown_findings(entry, fstype):
+@@ -197,9 +199,12 @@ def _unknown_findings(entry, fstype):
      return []
  
  
@@ -99,7 +99,7 @@ index afb6971..93108b7 100644
      What is mounted on the disk and what holds it come from lsblk's whole tree,
      never only from the partitions sfdisk listed: a table sfdisk cannot read
      must not hide the stick Raye started from, or a volume that is open.
-@@ -197,7 +202,7 @@ def read_disk(blk, findings, names, run=run_text, look=True):
+@@ -208,7 +213,7 @@ def read_disk(blk, findings, names, run=run_text, look=True):
      children = blk.get("children") or []
      below = list(_below(blk))
      holders = sorted({c["type"] for c in below if c.get("type") != "part"})
@@ -108,7 +108,7 @@ index afb6971..93108b7 100644
      hardware = hardware_of(node, run)
  
      table = table_of(node, run)
-@@ -379,7 +384,8 @@ def read_machine(run=run_text, look=True):
+@@ -457,7 +462,8 @@ def read_machine(run=run_text, look=True):
      tree = json.loads(text).get("blockdevices", []) if code == 0 and text.strip() else []
      findings = preflight_findings(run)
      names = os_names(run) if look else {}
@@ -117,4 +117,4 @@ index afb6971..93108b7 100644
 +    disks = [read_disk(blk, findings, names, run, look, blk["path"] in started) for blk in tree
               if blk.get("type") == "disk" and int(blk.get("size") or 0) > 0
               and not blk["path"].startswith(NOT_DISKS)]
-     if look:
+     place.mark_start_stick(disks)

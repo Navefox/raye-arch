@@ -80,4 +80,10 @@ printf '#!/bin/bash\nexec %q "${@/all_video/efi_gop}"\n' "$(command -v grub-mkst
   >"$work/bin/grub-mkstandalone"
 chmod +x "$work/bin/grub-mkstandalone"
 
+# Raye Setup shows how far it is, and asks for enough room, by the size the
+# system has when it is unpacked. It is known when the system gets packed.
+printf '#!/bin/bash\nset -e\nif [[ -d $1/usr/lib/raye-live ]]; then\n  du -sx --block-size=1 "$1" | cut -f1 >"$1/usr/lib/raye-live/unpacked-size"\nfi\nexec %q "$@"\n' \
+  "$(command -v mksquashfs)" >"$work/bin/mksquashfs"
+chmod +x "$work/bin/mksquashfs"
+
 PATH=$work/bin:$PATH mkarchiso -v -w "$work/build" -o "$out" "$work/profile"

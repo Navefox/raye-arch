@@ -6,7 +6,6 @@ that only writes down what it was asked, so nothing of this machine changes.
 """
 import os
 import pathlib
-import re
 import shutil
 import subprocess
 
@@ -26,7 +25,7 @@ def write(path, text=""):
 
 class World:
     def __init__(self, tmp_path):
-        self.live, self.root = tmp_path / "live", tmp_path / "target"
+        self.root = tmp_path / "target"
         self.calls, self.stub = tmp_path / "calls", tmp_path / "stub"
         self.cmdline = tmp_path / "cmdline"
         self.cmdline.write_text(IMAGE + "\n")
@@ -61,16 +60,15 @@ class World:
             "usr/share/i18n/SUPPORTED": "en_US.UTF-8 UTF-8\nen_US ISO-8859-1\nfr_FR.UTF-8 UTF-8\n",
             "usr/share/kbd/keymaps/i386/qwerty/us.map.gz": "",
         }.items():
-            write(self.live / name, text)
-        wants = self.live / "etc/systemd/system/multi-user.target.wants"
+            write(self.root / name, text)
+        wants = self.root / "etc/systemd/system/multi-user.target.wants"
         wants.mkdir()
         (wants / "raye-live-user.service").symlink_to("/etc/systemd/system/raye-live-user.service")
         (wants / "NetworkManager.service").symlink_to("/usr/lib/systemd/system/NetworkManager.service")
-        shutil.copytree(self.live, self.root, symlinks=True)
 
     def run(self, step, root=None):
         env = {"PATH": f"{self.stub}:/usr/bin:/bin", "STUB_HAS": str(self.has),
-               "RAYE_LIVE_ROOT": str(self.live), "RAYE_CMDLINE": str(self.cmdline)}
+               "RAYE_CMDLINE": str(self.cmdline)}
         return subprocess.run(["bash", str(SCRIPT), step, str(root or self.root)],
                               env=env, capture_output=True, text=True)
 
@@ -104,35 +102,13 @@ def test_the_kernel_and_its_own_preset_are_put_in_place(world):
 
 
 def test_a_copy_without_a_kernel_stops_the_install(world):
-    for folder in (world.live, world.root):
-        shutil.rmtree(folder / "usr/lib/modules/7.1-raye")
+    shutil.rmtree(world.root / "usr/lib/modules/7.1-raye")
     done = world.run("prepare")
     assert done.returncode != 0 and "no kernel" in done.stderr
 
 
-@pytest.mark.parametrize("damage", [
-    lambda root: (root / "usr/share/i18n/SUPPORTED").unlink(),
-    lambda root: (root / "usr/share/i18n/SUPPORTED").write_text("cut short"),
-    lambda root: shutil.rmtree(root / "usr/share"),
-])
-def test_a_copy_that_misses_something_stops_the_install(world, damage):
-    damage(world.root)
-    done = world.run("prepare")
-    assert done.returncode != 0
-    assert "could be read from" in done.stderr
-    assert (world.root / "etc/sudoers.d/raye-live").exists(), "stopped before changing anything"
-
-
-def test_the_message_is_one_the_last_page_knows_as_a_bad_stick():
-    strings = (SCRIPT.parents[2] / "etc/calamares/branding/raye/strings.js").read_text()
-    words = re.findall(r'"([^"]+)"', re.search(r"var mediumErrors = \[(.*?)\]", strings).group(1))
-    default = re.search(r"RAYE_LIVE_ROOT:-([^}]+)", SCRIPT.read_text()).group(1)
-    assert any(word in default for word in words)
-
-
 def test_an_account_the_image_would_carry_is_removed(world):
-    for folder in (world.live, world.root):
-        write(folder / "etc/passwd", "root:x:0:0::/root:/bin/bash\nraye:x:1000:1000::/home/raye:/bin/bash\n")
+    write(world.root / "etc/passwd", "root:x:0:0::/root:/bin/bash\nraye:x:1000:1000::/home/raye:/bin/bash\n")
     assert world.run("prepare").returncode == 0
     assert "userdel --remove raye" in world.asked()
 
@@ -159,8 +135,7 @@ def test_pacman_gets_a_server_and_keys_of_its_own(world):
 
 
 def test_a_server_someone_chose_stays_the_only_one(world):
-    for folder in (world.live, world.root):
-        write(folder / "etc/pacman.d/mirrorlist", "Server = https://mirror.example.org/$repo/os/$arch\n")
+    write(world.root / "etc/pacman.d/mirrorlist", "Server = https://mirror.example.org/$repo/os/$arch\n")
     assert world.run("prepare").returncode == 0
     assert "geo.mirror" not in world.read("etc/pacman.d/mirrorlist")
 
@@ -176,8 +151,7 @@ def hooks(world, given):
 
 
 def test_the_start_screen_goes_right_after_systemd(world):
-    for folder in (world.live, world.root):
-        write(folder / "usr/lib/initcpio/install/plymouth")
+    write(world.root / "usr/lib/initcpio/install/plymouth")
     assert world.run("prepare").returncode == 0
     assert hooks(world, "base systemd autodetect block") == "base systemd plymouth autodetect block"
     assert hooks(world, "base udev block") == "base udev plymouth block"

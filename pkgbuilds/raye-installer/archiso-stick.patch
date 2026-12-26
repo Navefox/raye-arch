@@ -1,0 +1,346 @@
+diff --git a/tests/test_disk_guard.py b/tests/test_disk_guard.py
+index 1485ebb..5f23fa1 100644
+--- a/tests/test_disk_guard.py
++++ b/tests/test_disk_guard.py
+@@ -69,7 +69,7 @@ def test_the_install_opens_the_whole_disk_and_it_stays_open(pc, node):
+ def test_the_rule_acts_on_the_stick_only_and_leaves_usb_drives_alone():
+     lines = [l for l in RULE.read_text().splitlines() if l and not l.startswith("#")]
+     run = next(i for i, l in enumerate(lines) if l.startswith("RUN"))
+-    for line in ('ENV{boot}!="casper", GOTO="raye_disk_guard_end"', 'SUBSYSTEMS=="usb", GOTO="raye_disk_guard_end"',
++    for line in ('ENV{archisobasedir}=="", GOTO="raye_disk_guard_end"', 'SUBSYSTEMS=="usb", GOTO="raye_disk_guard_end"',
+                  'ENV{DEVTYPE}!="disk", GOTO="raye_disk_guard_end"'):
+         assert lines.index(line) < run
+ 
+diff --git a/tests/test_rayecopy.py b/tests/test_rayecopy.py
+index c0ecd57..277e334 100644
+--- a/tests/test_rayecopy.py
++++ b/tests/test_rayecopy.py
+@@ -127,7 +127,7 @@ def test_too_little_room_stops_before_the_copy_with_both_figures(job, monkeypatc
+ 
+ 
+ def test_a_damaged_stick_stops_before_the_copy(job, monkeypatch):
+-    (job.home / "MEDIA").write_text("state=bad ./casper/filesystem.squashfs\n")
++    (job.home / "MEDIA").write_text("state=bad airootfs.sfs\n")
+     monkeypatch.setattr(job, "copy", never)
+     assert "COPY-STICK" in job.run()[1].split("\n")
+ 
+@@ -254,6 +254,7 @@ def test_the_copy_has_its_share_of_the_progress_bar():
+ def load_script(name):
+     loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), str(REPO / "usr/libexec" / name))
+     module = types.ModuleType(loader.name)
++    module.__file__ = loader.path
+     loader.exec_module(module)
+     return module
+ 
+@@ -262,24 +263,22 @@ def load_script(name):
+ def stick(tmp_path):
+     import hashlib
+     top = tmp_path / "stick"
+-    (top / "casper").mkdir(parents=True)
+-    (top / "casper/filesystem.squashfs").write_bytes(b"raye" * 1000)
+-    (top / "boot.catalog").write_bytes(b"written after the list")
+-    md5 = hashlib.md5((top / "casper/filesystem.squashfs").read_bytes()).hexdigest()
+-    (top / "md5sum.txt").write_text(f"{md5}  ./casper/filesystem.squashfs\n{'0' * 32}  ./boot.catalog\n")
++    top.mkdir()
++    (top / "airootfs.sfs").write_bytes(b"raye" * 1000)
++    checksum = hashlib.sha512((top / "airootfs.sfs").read_bytes()).hexdigest()
++    (top / "airootfs.sha512").write_text(f"{checksum}  airootfs.sfs\n")
+     return top
+ 
+ 
+-def test_a_good_stick_is_good_although_the_boot_catalog_never_matches(stick):
+-    # seen on the 2.0 and 3.0.1 images: the catalog is made after the list
++def test_a_good_stick_is_good(stick):
+     assert load_script("raye-media-check").check(stick, rest=lambda s: None) == "state=good"
+ 
+ 
+ def test_a_damaged_file_or_a_missing_one_is_bad(stick):
+     check = load_script("raye-media-check").check
+-    image = stick / "casper/filesystem.squashfs"
++    image = stick / "airootfs.sfs"
+     image.write_bytes(b"raye" * 999 + b"rayf")
+-    assert check(stick, rest=lambda s: None) == "state=bad ./casper/filesystem.squashfs"
++    assert check(stick, rest=lambda s: None) == "state=bad airootfs.sfs"
+     image.unlink()
+     assert check(stick, rest=lambda s: None).startswith("state=bad")
+ 
+diff --git a/tests/test_try.py b/tests/test_try.py
+index ad80979..6c336ec 100644
+--- a/tests/test_try.py
++++ b/tests/test_try.py
+@@ -234,8 +234,8 @@ def rule_lines():
+ 
+ def test_rule_only_acts_on_the_stick():
+     lines = rule_lines()
+-    assert lines[1] == 'IMPORT{cmdline}="boot"'
+-    assert lines[2] == 'ENV{boot}!="casper", GOTO="raye_try_end"'
++    assert lines[1] == 'IMPORT{cmdline}="archisobasedir"'
++    assert lines[2] == 'ENV{archisobasedir}=="", GOTO="raye_try_end"'
+     assert lines[-1] == 'LABEL="raye_try_end"'
+ 
+ 
+@@ -260,7 +260,7 @@ def test_rule_mounts_the_pcs_disks_read_only():
+ def test_live_stick_does_not_fetch_updates_into_memory():
+     text = UPDATE_DROPIN.read_text()
+     assert "[Unit]" in text
+-    assert "ConditionKernelCommandLine=!boot=casper" in text
++    assert "ConditionKernelCommandLine=!archisobasedir" in text
+ 
+ 
+ # ----------------------------------------------- Setup opened from the desktop
+@@ -364,4 +364,4 @@ def test_an_installed_raye_can_be_opened_to_rescue_files():
+     the live system it is somebody's files, on a stick or inside the PC."""
+     rules = (REPO / "usr/lib/udev/rules.d/90-raye-try.rules").read_text()
+     shown = rules.index('ENV{ID_PART_ENTRY_NAME}=="raye", ENV{UDISKS_IGNORE}="0"')
+-    assert rules.index('ENV{boot}!="casper"') < shown < rules.index('SUBSYSTEMS=="usb"')
++    assert rules.index('ENV{archisobasedir}==""') < shown < rules.index('SUBSYSTEMS=="usb"')
+diff --git a/usr/lib/calamares/modules/rayecopy/main.py b/usr/lib/calamares/modules/rayecopy/main.py
+index 8deee46..e788ae5 100644
+--- a/usr/lib/calamares/modules/rayecopy/main.py
++++ b/usr/lib/calamares/modules/rayecopy/main.py
+@@ -27,9 +27,12 @@ sys.dont_write_bytecode = True
+ 
+ import rayecopy_core as core
+ 
+-IMAGE = "/cdrom/casper/filesystem.squashfs"
++# The system on the stick, as it was built: archiso keeps it mounted here, read
++# only, also after it copied it to memory and let go of the stick. What the
++# person changed while trying Raye is not in it.
++IMAGE = "/run/archiso/airootfs"
+ # bytes of the system once unpacked, written by iso/build.sh
+-IMAGE_SIZE = "/cdrom/casper/filesystem.size"
++IMAGE_SIZE = "/usr/lib/raye-live/unpacked-size"
+ CHOICES = "/run/raye-setup/choices"
+ MEDIA = "/run/raye-setup/media"
+ CHECKER = "/usr/libexec/raye-media-check"
+@@ -247,7 +250,7 @@ def copy(root, total):
+     kernel = KernelLog()
+     names = target_names(root)
+     try:
+-        mounted = subprocess.run(["mount", "-t", "squashfs", "-o", "ro,loop", IMAGE, source],
++        mounted = subprocess.run(["mount", "-o", "bind,ro", IMAGE, source],
+                                  capture_output=True, text=True, errors="replace")
+         if mounted.returncode != 0:
+             said = kernel.lines()
+diff --git a/usr/lib/systemd/system/raye-update.service.d/raye-live.conf b/usr/lib/systemd/system/raye-update.service.d/raye-live.conf
+index 7874dcd..831f858 100644
+--- a/usr/lib/systemd/system/raye-update.service.d/raye-live.conf
++++ b/usr/lib/systemd/system/raye-update.service.d/raye-live.conf
+@@ -1,4 +1,4 @@
+ # From the USB stick, updates would only fill the memory the live system
+ # runs in, then ask for a restart that throws them away.
+ [Unit]
+-ConditionKernelCommandLine=!boot=casper
++ConditionKernelCommandLine=!archisobasedir
+diff --git a/usr/lib/udev/rules.d/05-raye-disk-guard.rules b/usr/lib/udev/rules.d/05-raye-disk-guard.rules
+index e882b6e..78271a1 100644
+--- a/usr/lib/udev/rules.d/05-raye-disk-guard.rules
++++ b/usr/lib/udev/rules.d/05-raye-disk-guard.rules
+@@ -1,12 +1,12 @@
+-# Raye started from the USB stick (boot=casper): the PC's own disks can't be
++# Raye started from the USB stick (archisobasedir=): the PC's own disks can't be
+ # written until Setup is told to install on one (raye-disk-guard). USB drives
+-# stay writable, the stick itself among them. The live start file carries
+-# this rule too: casper opens every partition there to find its files.
++# stay writable, the stick itself among them. archiso only opens the disk it
++# was told to start from, so its start file needs no rule.
+ SUBSYSTEM!="block", GOTO="raye_disk_guard_end"
+ ENV{DEVTYPE}!="disk", GOTO="raye_disk_guard_end"
+ KERNEL=="loop*|zram*|ram*|sr*|fd*|nbd*", GOTO="raye_disk_guard_end"
+-IMPORT{cmdline}="boot"
+-ENV{boot}!="casper", GOTO="raye_disk_guard_end"
++IMPORT{cmdline}="archisobasedir"
++ENV{archisobasedir}=="", GOTO="raye_disk_guard_end"
+ # LUKS, LVM and RAID: known to stand on a disk only once they are set up
+ KERNEL=="dm-*|md*", ACTION=="add|change", RUN+="/usr/libexec/raye-disk-guard layer %k"
+ KERNEL=="dm-*|md*", GOTO="raye_disk_guard_end"
+diff --git a/usr/lib/udev/rules.d/90-raye-try.rules b/usr/lib/udev/rules.d/90-raye-try.rules
+index a69d4ff..45c9fd7 100644
+--- a/usr/lib/udev/rules.d/90-raye-try.rules
++++ b/usr/lib/udev/rules.d/90-raye-try.rules
+@@ -1,11 +1,11 @@
+-# Raye started from the USB stick (boot=casper): the desktop opens the PC's
++# Raye started from the USB stick (archisobasedir=): the desktop opens the PC's
+ # own disks read-only, so nothing on them changes. USB drives stay writable,
+ # to keep a file on a stick. The allow list is udisks' own without rw; noload
+ # and rescue=nologreplay stop ext3/ext4 and btrfs from repairing their
+ # journal, which a plain read-only mount still does.
+ SUBSYSTEM!="block", GOTO="raye_try_end"
+-IMPORT{cmdline}="boot"
+-ENV{boot}!="casper", GOTO="raye_try_end"
++IMPORT{cmdline}="archisobasedir"
++ENV{archisobasedir}=="", GOTO="raye_try_end"
+ # raye-preflight's look at a Windows volume, there for a moment
+ ENV{DM_NAME}=="raye-look-*", ENV{UDISKS_IGNORE}="1"
+ # 90-raye-hide-system.rules hides the disk of the Raye that is running; here
+diff --git a/usr/libexec/raye-media-check b/usr/libexec/raye-media-check
+index 5324eec..e578d3d 100755
+--- a/usr/libexec/raye-media-check
++++ b/usr/libexec/raye-media-check
+@@ -7,8 +7,9 @@ while the person answers Setup's questions.
+ 
+ The result file holds one line: state=checking, state=good, state=stopped (the
+ install began), state=unknown (no checksums), or state=bad and the file. Only
+-what Setup copies from is read: the image and the extra desktops. It rests as
+-long as it reads, so the pages stay quick on a slow stick.
++what Setup copies from is read: the image. It rests as long as it reads, so the
++pages stay quick on a slow stick. When archiso copied the image to memory it let
++go of the stick, and there is nothing to read.
+ """
+ import hashlib
+ import os
+@@ -18,18 +19,20 @@ import sys
+ import time
+ 
+ CHUNK = 4 * 1024 * 1024
+-FOLDERS = ("./casper/", "./raye/")
++# archiso puts the image and its checksum in a folder of their own
++STICK = "/run/archiso/bootmnt/raye/x86_64"
++LIST = "airootfs.sha512"
+ LONGEST_REST = 1.0
+ 
+ 
+ def wanted(text):
+-    """[(md5, path)] of md5sum.txt, only the folders Setup reads."""
++    """[(checksum, file)] of a list sha512sum wrote."""
+     pairs = [line.split(None, 1) for line in text.splitlines()]
+-    return [(p[0], p[1].strip()) for p in pairs if len(p) == 2 and p[1].startswith(FOLDERS)]
++    return [(p[0], p[1].strip().lstrip("*")) for p in pairs if len(p) == 2]
+ 
+ 
+-def md5_of(path, rest=time.sleep):
+-    digest = hashlib.md5(usedforsecurity=False)
++def checksum_of(path, rest=time.sleep):
++    digest = hashlib.sha512(usedforsecurity=False)
+     with open(path, "rb", buffering=0) as f:
+         while True:
+             started = time.monotonic()
+@@ -42,11 +45,11 @@ def md5_of(path, rest=time.sleep):
+             rest(min(time.monotonic() - started, LONGEST_REST))
+ 
+ 
+-def matches(path, md5, rest=time.sleep):
++def matches(path, wanted_sum, rest=time.sleep):
+     # a second read, off the stick again, before calling it bad
+     for _ in range(2):
+         try:
+-            if md5_of(path, rest) == md5:
++            if checksum_of(path, rest) == wanted_sum:
+                 return True
+         except OSError:
+             pass
+@@ -55,13 +58,13 @@ def matches(path, md5, rest=time.sleep):
+ 
+ def check(top, rest=time.sleep):
+     try:
+-        files = wanted((top / "md5sum.txt").read_text(encoding="utf-8", errors="replace"))
++        files = wanted((top / LIST).read_text(encoding="utf-8", errors="replace"))
+     except OSError:
+         files = []
+     if not files:
+         return "state=unknown"
+-    for md5, name in files:
+-        if not matches(top / name, md5, rest):
++    for wanted_sum, name in files:
++        if not matches(top / name, wanted_sum, rest):
+             return f"state=bad {name}"
+     return "state=good"
+ 
+@@ -74,7 +77,7 @@ def say(result, text):
+ 
+ def main(argv):
+     result = pathlib.Path(argv[1])
+-    top = pathlib.Path(argv[2] if len(argv) > 2 else "/cdrom")
++    top = pathlib.Path(argv[2] if len(argv) > 2 else STICK)
+ 
+     def stop(*_):
+         say(result, "state=stopped")
+diff --git a/usr/libexec/raye-save-log b/usr/libexec/raye-save-log
+index 2743294..02bc1a1 100755
+--- a/usr/libexec/raye-save-log
++++ b/usr/libexec/raye-save-log
+@@ -16,12 +16,18 @@ import subprocess
+ import sys
+ import tempfile
+ 
++sys.dont_write_bytecode = True
++sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent
++                       / "lib/calamares/modules/rayedisk"))
++
++import rayedisk_live  # noqa: E402
++
+ SESSION_LOGS = ("/root/.cache/calamares/session.log", "/home/*/.cache/calamares/session.log")
+ FILESYSTEMS = {"vfat", "exfat", "ntfs", "ext4"}
+ KERNEL_LINES = 400
+ # where the desktop puts the sticks people plug in
+ OPENED_BY_DESKTOP = ("/run/media/", "/media/")
+-COLUMNS = "NAME,PATH,TYPE,TRAN,FSTYPE,LABEL,SIZE,RO,MOUNTPOINTS"
++COLUMNS = "NAME,PATH,TYPE,TRAN,RM,FSTYPE,LABEL,UUID,PARTUUID,SIZE,RO,MOUNTPOINTS"
+ 
+ 
+ def run(argv):
+@@ -35,12 +41,14 @@ def in_use(device):
+ def volumes(tree):
+     """USB volumes nothing uses, on disks nothing uses."""
+     found = []
++    # the stick Raye started from, which archiso may have let go of
++    started = rayedisk_live.live_disks(tree.get("blockdevices", []))
+     for disk in tree.get("blockdevices", []):
+         parts = disk.get("children") or [disk]
+         # a stick with several systems on it holds the one Raye runs from
+         used = any(in_use(p) for p in [disk, *parts]) \
+             or any(p.get("children") for p in parts if p is not disk)
+-        if disk.get("tran") != "usb" or used:
++        if disk.get("tran") != "usb" or used or disk.get("path") in started:
+             continue
+         found += [p for p in parts if p.get("fstype") in FILESYSTEMS and not p.get("ro")]
+     return found
+@@ -48,7 +56,7 @@ def volumes(tree):
+ 
+ def report():
+     parts = []
+-    for name in ("/cdrom/.disk/info", "/run/raye-setup/media", "/run/raye-setup/cpu"):
++    for name in ("/etc/os-release", "/run/raye-setup/media", "/run/raye-setup/cpu"):
+         try:
+             parts.append(f"{name}: {pathlib.Path(name).read_text(errors='replace').strip()}")
+         except OSError:
+diff --git a/usr/libexec/raye-stick-page b/usr/libexec/raye-stick-page
+index cbee227..5283a4b 100755
+--- a/usr/libexec/raye-stick-page
++++ b/usr/libexec/raye-stick-page
+@@ -26,7 +26,7 @@ WAIT = 30
+ VT = 12
+ WIDTH = 60
+ # has every letter of WORDS (tests/test_stickpage.py)
+-FONT = "/usr/share/consolefonts/Uni3-TerminusBold32x16.psf.gz"
++FONT = "/usr/share/kbd/consolefonts/ter-v32b.psf.gz"
+ # The first two of each are Setup's own (stickGoneTitle, stickGoneText).
+ # de, es, hu, it, pt, ru, uk of the third: machine translation, please review
+ WORDS = {
+diff --git a/usr/libexec/raye-stick-watch b/usr/libexec/raye-stick-watch
+index 4e13652..524f1cc 100755
+--- a/usr/libexec/raye-stick-watch
++++ b/usr/libexec/raye-stick-watch
+@@ -21,7 +21,8 @@ page=${RAYE_PAGE:-/usr/libexec/raye-stick-page}
+ exec 9>"$dir/stick-lock"
+ flock -n 9 || exit 0
+ rm -f "$dir/stick" "$dir/stick-restart" "$dir/stick-page"
+-source=$(findmnt -nro SOURCE /cdrom) || exit 0
++# archiso lets go of the stick once the system is in memory: nothing to watch
++source=$(findmnt -nro SOURCE /run/archiso/bootmnt) || exit 0
+ name=${source##*/}
+ [ -e "$blocks/$name" ] || exit 0
+ # a disc drive stays when its disc is taken out, and does not come loose
+diff --git a/usr/share/polkit-1/rules.d/49-raye-live-disks.rules b/usr/share/polkit-1/rules.d/49-raye-live-disks.rules
+index bcee218..3c38ce8 100644
+--- a/usr/share/polkit-1/rules.d/49-raye-live-disks.rules
++++ b/usr/share/polkit-1/rules.d/49-raye-live-disks.rules
+@@ -6,7 +6,7 @@ polkit.addRule(function(action, subject) {
+          action.id == "org.freedesktop.udisks2.encrypted-unlock-system") &&
+         subject.local && subject.active) {
+         try {
+-            polkit.spawn(["/usr/bin/grep", "-qw", "boot=casper", "/proc/cmdline"]);
++            polkit.spawn(["/usr/bin/grep", "-qE", "(^| )archisobasedir=", "/proc/cmdline"]);
+             return polkit.Result.YES;
+         } catch (notTheStick) {
+         }

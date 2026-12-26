@@ -1,8 +1,8 @@
 diff --git a/etc/calamares/branding/raye/pages/Disk.qml b/etc/calamares/branding/raye/pages/Disk.qml
-index 1675842..17d394e 100644
+index 492e60a..3b957b7 100644
 --- a/etc/calamares/branding/raye/pages/Disk.qml
 +++ b/etc/calamares/branding/raye/pages/Disk.qml
-@@ -396,7 +396,9 @@ RayeFrame {
+@@ -429,7 +429,9 @@ RayeFrame {
                  id: encrypt
                  objectName: "encrypt"
                  Layout.topMargin: 4
@@ -11,44 +11,42 @@ index 1675842..17d394e 100644
 +                // encrypted disk are written for Ubuntu's initramfs.
 +                visible: false
                  text: S.t(page.lang, "diskEncrypt")
+                 Accessible.description: page.keyboardNeeded ? S.t(page.lang, "diskKeyboardLine") : ""
                  onToggled: { page.save(); if (checked) pass.forceActiveFocus() }
-             }
 diff --git a/etc/calamares/branding/raye/strings.js b/etc/calamares/branding/raye/strings.js
-index 3d863ee..e1fd995 100644
+index d4a6483..55714cd 100644
 --- a/etc/calamares/branding/raye/strings.js
 +++ b/etc/calamares/branding/raye/strings.js
-@@ -2415,7 +2415,7 @@ function beforeKey(found) {
- // What to tell the person under a failed install. Reading the image off
- // the stick is the step a badly written or worn stick fails, and the cure
- // is a new stick, not a restart.
--var mediumErrors = ["casper/filesystem.squashfs", "Input/output error", "SQUASHFS error"]
-+var mediumErrors = ["run/archiso/airootfs", "Input/output error", "SQUASHFS error"]
- function failureKey(message, details) {
-     var text = String(message || "") + "\n" + String(details || "")
-     for (var i = 0; i < mediumErrors.length; ++i)
-@@ -2454,8 +2454,10 @@ function failureKey(message, details) {
+@@ -3645,15 +3645,15 @@ function savedLogText(lang, state) {
  //                      so installFinish is tried before both. Sorting the
  //                      rules by the display order would put the end of the
  //                      install back at its beginning, in silence.
 -var installStageOrder = ["installDisk", "installCopy", "installDownload",
--                         "installDrivers", "installSetup", "installFinish"]
+-                         "installDrivers", "installSetup", "installKernel",
+-                         "installFinish"]
 +//
-+// Arch: nothing is downloaded and no driver is added during the install, so
-+// the page does not count those two stages.
++// Arch: nothing is downloaded, no driver is added and the kernel is part of
++// the copy, so the page does not count those three stages.
 +var installStageOrder = ["installDisk", "installCopy", "installSetup", "installFinish"]
  
  // Calamares' jobs, by words of their names in English and French. The
  // names were read off the installed modules on 2026-11-06, French from
-@@ -2468,8 +2470,6 @@ var installStageRules = [
+ // /usr/share/locale/fr/LC_MESSAGES/calamares-python.mo.
+ var installStageRules = [
+-    { key: "installKernel", words: ["raye kernel"] },
+     // "filling"/"remplir" is unpackfs -- "Filling up filesystems." and
+     // "Remplir les systèmes de fichiers." -- and NO word of this table
+     // matched it until 2026-11-06. Copying is the longest part of an
+@@ -3661,8 +3661,6 @@ var installStageRules = [
      // ready". "filling" rather than "filesystem": umount says "Unmount
      // file systems", which would have landed here.
-     { key: "installCopy", words: ["filling", "remplir", "unpack", "extract", "décompress", "copie", "заповнен", "розпакув", "копію", "витяг", "заполнен", "распаков", "копиров", "извлеч"] },
+     { key: "installCopy", words: ["rayecopy", "filling", "remplir", "unpack", "extract", "décompress", "copie", "заповнен", "розпакув", "копію", "витяг", "заполнен", "распаков", "копиров", "извлеч"] },
 -    { key: "installDownload", words: ["package", "paquet", "пакет", "пакун"] },
 -    { key: "installDrivers", words: ["driver", "pilote", "драйвер"] },
      // "log" was in this list and had to go. It was meant for
      // shellprocess@logs, which cannot match it -- shellprocess has no name
      // setting, so every one of the six instances is called Calamares' own
-@@ -2509,14 +2509,13 @@ function installStep(stage) {
+@@ -3702,14 +3700,13 @@ function installStep(stage) {
  // The steps of settings.conf's show sequence, by position, and the stage
  // each one belongs to in the progress line of the top bar.
  var steps = ["language", "region", "keyboard", "network", "disk", "device",
@@ -66,10 +64,10 @@ index 3d863ee..e1fd995 100644
  ]
  
 diff --git a/tests/test_preflight.py b/tests/test_preflight.py
-index e7bb73a..1cc013c 100644
+index 9f831af..e71e98f 100644
 --- a/tests/test_preflight.py
 +++ b/tests/test_preflight.py
-@@ -141,6 +141,11 @@ def test_another_linux_owning_the_esp_is_named(tmp_path):
+@@ -160,6 +160,11 @@ def test_another_linux_owning_the_esp_is_named(tmp_path):
      assert lines == ["shared-efi /dev/sda1"], lines
  
  
@@ -82,7 +80,7 @@ index e7bb73a..1cc013c 100644
      code, lines = run(tmp_path, f"/dev/sda1 vfat {ESP}\n", no_probe=True,
                        esp_holds="Microsoft")
 diff --git a/tests/test_setupchoices.py b/tests/test_setupchoices.py
-index 9ae0256..7c3d9e1 100644
+index bceb278..afaa909 100644
 --- a/tests/test_setupchoices.py
 +++ b/tests/test_setupchoices.py
 @@ -214,7 +214,6 @@ def run_job(sc, monkeypatch, tmp_path, choices, gs_extra=None, home=True, root=N
@@ -104,8 +102,58 @@ index 9ae0256..7c3d9e1 100644
  
  
  def test_job_with_nothing_to_go_on_changes_nothing(sc, monkeypatch, tmp_path):
+diff --git a/tests/ui/tst_disk.qml b/tests/ui/tst_disk.qml
+index 0d45a18..130c6f4 100644
+--- a/tests/ui/tst_disk.qml
++++ b/tests/ui/tst_disk.qml
+@@ -259,8 +259,9 @@ TestCase {
+     // orange the moment the box was ticked, before one key was pressed.
+     function test_encrypting_needs_a_real_keyboard_data() {
+         return [{ tag: "keyboard", none: false, screen: false, said: false },
+-                { tag: "no keyboard", none: true, screen: false, said: true },
+-                { tag: "keyboard on the screen", none: false, screen: true, said: true }]
++                // Arch: encryption is not offered, so neither is this said
++                { tag: "no keyboard", none: true, screen: false, said: false },
++                { tag: "keyboard on the screen", none: false, screen: true, said: false }]
+     }
+     // the password is asked before anything can show keys on the screen
+     function test_encrypting_needs_a_real_keyboard(data) {
+@@ -272,6 +273,7 @@ TestCase {
+         made.onScreen = data.screen
+         wait(0)
+         compare(line.visible, data.said)
++        verify(!box.visible)
+         if (!data.said)
+             return
+         verify(!box.checked, "said before the box is ticked")
+diff --git a/tests/ui/tst_keys.qml b/tests/ui/tst_keys.qml
+index 55e4bbe..c5c023a 100644
+--- a/tests/ui/tst_keys.qml
++++ b/tests/ui/tst_keys.qml
+@@ -247,20 +247,7 @@ Item {
+             page.answerQuestion(true)
+             verify(page.complete)
+             tryVerify(() => root.Window.window.active, 5000, "the page has the keys again")
+-            const encrypt = reach("the encryption", "encrypt")
+-            keyClick(Qt.Key_Space)
+-            verify(encrypt.checked)
+-            compare(focused().objectName, "password")
+-            // and what has the focus is on show, down to the last box
+-            for (const name of ["password", "passwordAgain"]) {
+-                compare(focused().objectName, name)
+-                const field = focused()
+-                tryVerify(() => {
+-                    const top = field.mapToItem(page, 0, 0).y
+-                    return top > 200 && top + field.height < 680
+-                }, 1000, name + " is typed in unseen at " + field.mapToItem(page, 0, 0).y)
+-                keyClick(Qt.Key_Tab)
+-            }
++            // Arch: there is no encryption to go on to
+         }
+         function test_choices_of_the_other_pages_data() {
+             return [
 diff --git a/tests/ui/tst_setup.qml b/tests/ui/tst_setup.qml
-index fdff1c3..4dbf212 100644
+index f61d37f..499da14 100644
 --- a/tests/ui/tst_setup.qml
 +++ b/tests/ui/tst_setup.qml
 @@ -439,8 +439,6 @@ Item {
@@ -127,7 +175,18 @@ index fdff1c3..4dbf212 100644
              { job: "Configure GRUB.", stage: "installFinish" },
              { job: "Configuration du GRUB.", stage: "installFinish" },
              { job: "Install bootloader.", stage: "installFinish" },
-@@ -503,8 +500,7 @@ Item {
+@@ -459,9 +456,7 @@ Item {
+             // our own python steps are logged by module name (read in the
+             // log of a real install, 2026-12-21)
+             { job: "rayedisk", stage: "installDisk" },
+-            { job: "rayecopy", stage: "installCopy" },
+-            // the name shellprocess_raye_kernel.conf gives its two minutes
+-            { job: "Raye kernel", stage: "installKernel" }
++            { job: "rayecopy", stage: "installCopy" }
+         ]
+ 
+         function test_every_real_job_name_lands_on_its_stage() {
+@@ -509,8 +504,7 @@ Item {
              compare(S.installStep("installDisk").step, 1)
              compare(S.installStep("installFinish").step, S.installStageOrder.length)
              compare(S.installStep("installDisk").count, S.installStageOrder.length)
@@ -137,17 +196,8 @@ index fdff1c3..4dbf212 100644
              verify(S.installStep("installSetup").step < S.installStep("installFinish").step)
          }
  
-@@ -558,7 +554,7 @@ Item {
-         // a stick that can't be read fails the copy; the person has to hear
-         // "write the stick again", not "restart and try again"
-         function test_a_failed_read_of_the_stick_says_to_write_it_again() {
--            for (const message of ["Failed to unpack image \"/cdrom/casper/filesystem.squashfs\"",
-+            for (const message of ["Failed to unpack image \"/run/archiso/airootfs\"",
-                                    "rsync failed with error code 23.\nrsync: read errors mapping \"/x\": Input/output error (5)"])
-                 compare(S.failureKey(message, ""), "failedMedium", message)
-             compare(S.failureKey("Bootloader installation error", "grub-install: error"), "failedRestart")
 diff --git a/usr/lib/calamares/modules/rayesetupchoices/main.py b/usr/lib/calamares/modules/rayesetupchoices/main.py
-index a82780c..8d7fae4 100644
+index 9de2b0a..1952ba4 100644
 --- a/usr/lib/calamares/modules/rayesetupchoices/main.py
 +++ b/usr/lib/calamares/modules/rayesetupchoices/main.py
 @@ -3,9 +3,9 @@
@@ -194,7 +244,7 @@ index a82780c..8d7fae4 100644
  NAMES = {
      "en": "Setting up the keyboard and clock",
      "fr": "Configuration du clavier et de l'horloge",
-@@ -161,38 +144,6 @@ def atomic_write(path, data, mode):
+@@ -164,38 +147,6 @@ def atomic_write(path, data, mode):
          raise
  
  
@@ -233,7 +283,7 @@ index a82780c..8d7fae4 100644
  def account(root, username):
      """(uid, gid, home inside root) from the new system's passwd, or None."""
      try:
-@@ -385,63 +336,6 @@ def write_windows_files(root, username, answer):
+@@ -389,63 +340,6 @@ def write_windows_files(root, username, answer):
      os.chown(entry, *owner)
  
  
@@ -297,7 +347,7 @@ index a82780c..8d7fae4 100644
  def windows_found(choices, root, esp):
      """Windows on this PC: the setup app says so; when it says nothing,
      Windows' boot manager on the new system's EFI partition."""
-@@ -676,12 +570,6 @@ def run():
+@@ -680,12 +574,6 @@ def run():
      second, _ = clean_layout(read_answer("second-layout"), "")
      username = gs.value("username")
      if layout:
@@ -310,7 +360,7 @@ index a82780c..8d7fae4 100644
          try:
              where = write_kxkbrc(root, username, layout, variant, second)
              libcalamares.utils.debug(f"setupchoices: kxkbrc in {where}")
-@@ -694,13 +582,6 @@ def run():
+@@ -698,13 +586,6 @@ def run():
          set_rtc_local(root, libcalamares.utils.target_env_call)
          libcalamares.utils.debug("setupchoices: Windows found, clock in local time")
  
@@ -341,7 +391,7 @@ index 354f0af..8dabe44 100755
 +        disk[kind] = [entry for entry in disk[kind] if entry["mode"] != "keep"]
 +print(json.dumps(shown, ensure_ascii=False))
 diff --git a/usr/libexec/raye-preflight b/usr/libexec/raye-preflight
-index 75ba0e2..42e84b5 100755
+index 2aff070..82d7da2 100755
 --- a/usr/libexec/raye-preflight
 +++ b/usr/libexec/raye-preflight
 @@ -8,7 +8,8 @@
@@ -353,8 +403,8 @@ index 75ba0e2..42e84b5 100755
 +#                          or another Raye on Arch owns EFI/Raye
  #   linux-hibernated <device>  a swap holding a Linux hibernation image: the
  #                          system it belongs to must not have its disk touched
- #
-@@ -74,7 +75,9 @@ lsblk -rnpo PATH,FSTYPE,PARTTYPE | while read -r dev fstype parttype; do
+ #   raye-files <device>    files an install that stopped was keeping, their only copy
+@@ -106,7 +107,9 @@ lsblk -rnpo PATH,FSTYPE,PARTTYPE | while read -r dev fstype parttype; do
              if [ "$parttype" = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ]; then
                  mnt=$(mktemp -d /run/raye-esp.XXXXXX)
                  if mount -o ro "$dev" "$mnt" 2>/dev/null; then
@@ -362,6 +412,6 @@ index 75ba0e2..42e84b5 100755
 +                    if [ -f "$mnt/EFI/ubuntu/grub.cfg" ] || [ -d "$mnt/EFI/Raye" ]; then
 +                        echo "shared-efi $dev"
 +                    fi
-                     umount "$mnt"
+                     umount "$mnt" || { sleep 1; umount "$mnt" || umount -l "$mnt"; }
                  fi
                  rmdir "$mnt"

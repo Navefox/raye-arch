@@ -4,8 +4,8 @@
 # Makes an installed system out of the copy of the live one. Raye Setup runs
 # it, from the live system, on the folder the new system is mounted on.
 #
-#   raye-target prepare <folder>   right after the copy: is it whole, and out
-#                                  with what belongs to the live system
+#   raye-target prepare <folder>   right after the copy: out with what belongs
+#                                  to the live system
 #   raye-target finish <folder>    before the start-up image is made: the
 #                                  installer leaves, GRUB's settings are done,
 #                                  a graphics card gets its driver
@@ -16,8 +16,7 @@ set -uo pipefail
 
 step=${1:-}
 root=${2:-}
-# the tests use folders of their own
-live=${RAYE_LIVE_ROOT:-/run/archiso/airootfs}
+# the tests use a file of their own
 cmdline=${RAYE_CMDLINE:-/proc/cmdline}
 
 say() { echo "raye-target: $*"; }
@@ -29,19 +28,6 @@ inside() { chroot "$root" "$@"; }
 root=$(realpath -- "$root")
 [[ $root != / && ! $root -ef / ]] || fail "refusing to change the running system"
 [[ -d $root/usr/lib/modules && -d $root/etc ]] || fail "$root does not hold a system"
-
-# The job that copies takes "some files could not be read" for a success. That
-# is what a worn or badly written stick gives, so the copy is compared here:
-# names, sizes and dates, which takes seconds.
-check_copy() {
-  local list missing
-  [[ -d $live ]] || fail "the system on the stick is gone: $live"
-  list=$(rsync --archive --dry-run --itemize-changes \
-    --exclude=/dev/ --exclude=/proc/ --exclude=/sys/ --exclude=/run/ --exclude=/tmp/ \
-    "$live/" "$root/") || fail "$live could not be read"
-  missing=$(grep '^>f' <<< "$list" | head -n 5)
-  [[ -z $missing ]] || fail "not everything could be read from $live:"$'\n'"$missing"
-}
 
 leave_live_system() {
   local unit=etc/systemd/system file
@@ -238,7 +224,6 @@ complete_grub() {
 
 case $step in
   prepare)
-    check_copy
     leave_live_system
     put_kernels_in_boot
     show_start_screen
