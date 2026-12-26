@@ -1,5 +1,5 @@
 pkgbase = raye-account
-	pkgver = 1.0.3.r60.g553efa1
+	pkgver = 1.1.0.dev1.r71.g686efe2
 	pkgrel = 1
 	url = https://github.com/Raye-Linux/account
 	arch = x86_64
@@ -13,7 +13,7 @@ pkgbase = raye-account
 	makedepends = qt6-base
 	makedepends = qt6-declarative
 	options = !lto
-	source = raye-account::git+https://github.com/Raye-Linux/account.git#commit=553efa1648bb32b181505046a7e629766faddf92
+	source = raye-account::git+https://github.com/Raye-Linux/account.git#commit=686efe2c58cd09d0e129710988089995c7147e9c
 	sha256sums = SKIP
 
 pkgname = raye-account
@@ -27,7 +27,7 @@ pkgname = raye-account
 	depends = libgcc
 	depends = plasma-workspace
 	depends = qt6-tools
-	depends = raye-account-qml=1.0.3.r60.g553efa1-1
+	depends = raye-account-qml=1.1.0.dev1.r71.g686efe2-1
 	depends = systemd
 	depends = xdg-utils
 	optdepends = kwalletmanager: look at the saved sign-in

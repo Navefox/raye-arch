@@ -8,7 +8,7 @@
 
 pkgbase=raye-account
 pkgname=('raye-account' 'raye-account-qml')
-pkgver=1.0.3.r60.g553efa1
+pkgver=1.1.0.dev1.r71.g686efe2
 pkgrel=1
 arch=('x86_64')
 url="https://github.com/Raye-Linux/account"
@@ -18,7 +18,7 @@ checkdepends=('dbus' 'python')
 # The C parts of the ring crate do not link into a Rust program when GCC
 # builds them with LTO. Upstream's own release profile still uses Rust's LTO.
 options=('!lto')
-_commit=553efa1648bb32b181505046a7e629766faddf92
+_commit=686efe2c58cd09d0e129710988089995c7147e9c
 source=("$pkgbase::git+https://github.com/Raye-Linux/account.git#commit=$_commit")
 sha256sums=('SKIP')
 

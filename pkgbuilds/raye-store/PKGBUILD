@@ -12,16 +12,16 @@
 
 pkgbase=raye-store
 pkgname=('raye-store' 'raye-windows-ui')
-pkgver=2.0.8.r87.g118433a
-pkgrel=5
+pkgver=2.1.0.dev11.r148.g8c97100
+pkgrel=1
 arch=('x86_64')
 url="https://github.com/Raye-Linux/store"
 license=('GPL-3.0-or-later')
 makedepends=('appstream' 'appstream-qt' 'cmake' 'extra-cmake-modules' 'flatpak' 'git' 'glib2'
              'kcoreaddons' 'kdbusaddons' 'ki18n' 'kirigami' 'kirigami-addons' 'knotifications'
              'kwindowsystem' 'ninja' 'packagekit-qt6' 'python' 'qt6-base' 'qt6-declarative')
-checkdepends=('desktop-file-utils')
-_commit=118433aa6e13b4de67723aa4fa822424944ffaa6
+checkdepends=('desktop-file-utils' 'raye-style')
+_commit=8c97100a2d4804be51032a88c374e29e2373bd9a
 source=("$pkgbase::git+https://github.com/Raye-Linux/store.git#commit=$_commit"
         'arch.patch')
 sha256sums=('SKIP'
@@ -55,9 +55,17 @@ prepare() {
   # and could only fail here, so that part of the page is hidden.
   sed -i 's|^\( *\)SectionHeader {.*i18nc("@title", "Repair").*|\1visible: false\n&|' \
     "$pkgbase/src/qml/SettingsPage.qml"
+
+  # One test gives up after five seconds, too soon on a computer that builds
+  # other packages at the same time. The others wait up to a minute.
+  sed -i 's/\(QTRY_VERIFY_WITH_TIMEOUT(changed.count() >= 1, \)5000)/\160000)/' \
+    "$pkgbase/tests/test_background.cpp"
 }
 
 build() {
+  # Upstream links its tests without link-time optimisation, which needs
+  # object files that hold the finished code as well.
+  CXXFLAGS+=' -ffat-lto-objects'
   cmake -S "$pkgbase" -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=None \
     -DCMAKE_INSTALL_PREFIX=/usr \
@@ -67,7 +75,8 @@ build() {
 
 check() {
   # The two tests left out run dpkg, for the .deb helper that is not shipped.
-  ctest --test-dir build --output-on-failure --no-tests=error \
+  # Qt on Arch writes its messages to the journal, where a failed test loses them.
+  QT_FORCE_STDERR_LOGGING=1 ctest --test-dir build --output-on-failure --no-tests=error \
     -E '^py-(extra|refresh_extra_updates)$'
   desktop-file-validate "$pkgbase"/data/org.raye.store.desktop "$pkgbase"/data/autostart/*.desktop
 }
@@ -101,12 +110,27 @@ package_raye-store() {
   rm "$pkgdir"/usr/lib/raye/raye-store-{extra,migrate}
   rm "$pkgdir/usr/lib/systemd/system/raye-store-migrate.service"
   rm "$pkgdir/etc/xdg/autostart/raye-store-migration-note.desktop"
-  rm "$_share"/applications/{org.raye.store.install.desktop,mimeapps.list}
+  rm "$_share/applications/org.raye.store.install.desktop"
   rm "$_share/raye-store/apt-foreign.json"
+  # What stays in this list: links to Roblox open in Sober.
+  sed -i -e '/^# Double-click on a \.deb file/d' \
+    -e '/^application\/vnd\.debian\.binary-package=/d' "$_share/applications/mimeapps.list"
   rm -r "$_share/polkit-1/actions"
   # The apps whose makers only offer a .deb file lose its address, and the
   # Store then lists them only if there is another way to install them.
   sed -i '/^ *"url": ".*\.deb",$/d' "$_share/raye-store/extras.json"
+  # Raye .NET Desktop is a package of upstream's own repository that has no
+  # counterpart here.
+  python -I - "$_share/raye-store/extras.json" <<'END'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as file:
+    data = json.load(file)
+data["apps"] = [app for app in data["apps"] if app.get("apt") != "raye-dotnet-desktop"]
+with open(sys.argv[1], "w", encoding="utf-8") as file:
+    json.dump(data, file, ensure_ascii=False, indent=2)
+    file.write("\n")
+END
+  rm "$_share/raye-store/icons/raye-dotnet.png"
   # The daily update would report a failure every day for the .deb step.
   sed -i -e 's/("deb", debs), //' -e 's/("raye", "extra"), //' \
     "$pkgdir/usr/lib/raye/raye-store-autoupdate"
@@ -114,6 +138,13 @@ package_raye-store() {
   # Upstream adds Flathub when it is installed. Arch's flatpak package
   # already brings it, under the same name.
   rm "$_share/raye-store/flathub.flatpakrepo"
+  # Nightcap comes from its makers' own signed repository, which upstream adds
+  # in the same way. From this folder Flatpak adds it by itself, once: a person
+  # who removes it does not get it back. NoDeps: runtimes come from Flathub.
+  install -d "$_share/flatpak/remotes.d"
+  { cat "$_share/raye-store/nightcap.flatpakrepo"; printf '\nNoDeps=true\n'; } \
+    > "$_share/flatpak/remotes.d/nightcap.flatpakrepo"
+  rm "$_share/raye-store/nightcap.flatpakrepo"
 
   # The group of people who may use sudo is called wheel on Arch.
   sed -i -e 's/isInGroup("sudo")/isInGroup("wheel")/' -e 's/(group sudo)/(group wheel)/' \
@@ -125,12 +156,24 @@ package_raye-store() {
   ln -s ../raye-store-catalog.timer "$pkgdir/usr/lib/systemd/system/timers.target.wants/"
   ln -s ../raye-store-autoupdate.timer "$pkgdir/usr/lib/systemd/user/timers.target.wants/"
 
+  # The drives of the Steam from Flathub are set up at sign-in only where that
+  # Steam is there. Upstream's package puts this in by hand as well.
+  install -Dm644 -t \
+    "$pkgdir/usr/lib/systemd/user/app-raye\x2dstore\x2dsteam\x2ddrives@autostart.service.d" \
+    "$pkgbase/data/autostart/only-with-steam.conf"
+
+  # Every language of the source is in the package.
+  (cd "$pkgbase" && python -I -B tests/check_built_languages.py "$pkgdir")
+
   # Says whose the icons are.
   install -Dm644 "$pkgbase/debian/copyright" "$_share/licenses/$pkgname/copyright"
 
   # Stop if an upstream change makes the edits above miss: no .deb file may be
-  # offered or updated, and the group of Arch must be the one named.
+  # offered or updated, no package may be offered that is not made here, and
+  # the group of Arch must be the one named.
   if grep -q '"url": ".*\.deb"' "$_share/raye-store/extras.json" ||
+     grep '"apt": ' "$_share/raye-store/extras.json" | grep -qv '"raye-community"' ||
+     grep -q 'debian' "$_share/applications/mimeapps.list" ||
      grep -Eq '"(deb|extra)"' "$pkgdir/usr/lib/raye/raye-store-autoupdate" ||
      grep -q '"sudo"' "$_share/polkit-1/rules.d/51-raye-store.rules"; then
     return 1

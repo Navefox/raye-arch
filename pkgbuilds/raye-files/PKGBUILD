@@ -13,7 +13,7 @@
 # minor version.
 
 pkgname=raye-files
-pkgver=25.12.3.raye22.r43.gec7740a
+pkgver=25.12.3.raye30.dev12.r123.ga8069a2
 pkgrel=1
 pkgdesc="Raye Explorer: the file manager of the Raye desktop"
 arch=('x86_64')
@@ -28,9 +28,9 @@ depends=('baloo' 'baloo-widgets' 'kbookmarks' 'kcmutils' 'kcodecs' 'kcolorscheme
          'knewstuff' 'knotifications' 'kparts' 'kservice' 'ktextwidgets' 'kuserfeedback'
          'kwallet' 'kwidgetsaddons' 'kwindowsystem' 'kxmlgui' 'packagekit-qt6' 'polkit'
          'purpose' 'qt6-base' 'qt6-declarative' 'qt6-multimedia' 'raye-archive' 'solid')
-makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja')
+makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja' 'python')
 # The picture tests count colours, so they need a real font and icons.
-checkdepends=('breeze-icons' 'desktop-file-utils' 'glibc-locales' 'inter-font' 'python')
+checkdepends=('breeze-icons' 'desktop-file-utils' 'glibc-locales' 'inter-font')
 optdepends=('cifs-utils: connect network drives'
             'dolphin-plugins: Git and other version control in the file list'
             'ffmpegthumbs: thumbnails of videos'
@@ -43,13 +43,14 @@ optdepends=('cifs-utils: connect network drives'
             'python: bring over the toolbar of an older Dolphin'
             'qt6-imageformats: thumbnails of WebP and TIFF pictures'
             'raye-settings: the pages of Raye Settings that Files opens'
+            'raye-shell: folders in a color of their own'
             'raye-store: look for an app that opens a file')
 provides=("dolphin=${pkgver%%.raye*}")
 conflicts=('dolphin')
 backup=('etc/xdg/dolphinrc'
         'etc/xdg/kded_device_automounterrc'
         'etc/xdg/xdg-desktop-portal/portals.conf')
-_commit=ec7740aaa74386ebbf99dd43b2012f538963292b
+_commit=a8069a230abc2783320e537e4754b00e2b1806a8
 source=("$pkgname::git+https://github.com/Raye-Linux/files.git#commit=$_commit"
         'DolphinVcsConfig.cmake')
 sha256sums=('SKIP'
@@ -69,16 +70,19 @@ prepare() {
     xargs -0r sed -i 's|/usr/libexec/raye|/usr/lib/raye/raye|g'
   find "$pkgname" -name CMakeLists.txt -exec sed -i \
     -e 's|\(PREFIX}/\)libexec|\1lib/raye|g' {} +
-
-  # The Russian translation writes some backslashes once instead of twice,
-  # which msgfmt on Arch refuses.
-  sed -i -e '/^msgstr/s|\\\\server\\share|\\\\\\\\server\\\\share|' \
-    -e '/^msgstr/s|ДОМЕН\\имя|ДОМЕН\\\\имя|' "$pkgname/po/ru/raye-files.po"
+  # The menu "Folder color" looks there for the program that paints the folder.
+  sed -i 's|{QStringLiteral("/usr/libexec")}|{QStringLiteral("/usr/lib/raye")}|' \
+    "$pkgname/src/raye/menu/foldercolor.cpp"
+  grep -qF '"/usr/lib/raye"' "$pkgname/src/raye/menu/foldercolor.cpp"
 
   # One test wants the version control library to come from the system. Here
   # it is built with the rest, see DolphinVcsConfig.cmake.
   sed -i '/^void RayeSmokeTest::versionControlLibraryIsTheSystemOne/,/^}/{/RAYE_FILES_BINARY_DIR/d}' \
     "$pkgname/tests/raye/test_smoke.cpp"
+
+  # The object files of Arch hold only what link-time optimisation reads, so
+  # Dolphin's test programs cannot be linked without it.
+  sed -i '/^add_link_options(-fno-lto)$/d' "$pkgname/src/tests/CMakeLists.txt"
 }
 
 build() {
@@ -99,6 +103,15 @@ check() {
 
 package() {
   DESTDIR="$pkgdir" cmake --install build
+
+  # The program that connects network drives at sign-in starts only once there
+  # is one. Upstream's package puts this in by hand as well.
+  install -Dm644 -t \
+    "$pkgdir/usr/lib/systemd/user/app-raye\x2dfiles\x2dnetdrives@autostart.service.d" \
+    "$pkgname/data/netdrive/only-with-drives.conf"
+
+  # Every language of the source is in the package.
+  (cd "$pkgname" && python -I -B tests/check_built_languages.py "$pkgdir")
 
   # Whose the code is, and the KDE licences Arch has no copy of.
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" \

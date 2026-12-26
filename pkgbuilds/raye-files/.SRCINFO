@@ -1,6 +1,6 @@
 pkgbase = raye-files
 	pkgdesc = Raye Explorer: the file manager of the Raye desktop
-	pkgver = 25.12.3.raye22.r43.gec7740a
+	pkgver = 25.12.3.raye30.dev12.r123.ga8069a2
 	pkgrel = 1
 	url = https://github.com/Raye-Linux/files
 	arch = x86_64
@@ -9,11 +9,11 @@ pkgbase = raye-files
 	checkdepends = desktop-file-utils
 	checkdepends = glibc-locales
 	checkdepends = inter-font
-	checkdepends = python
 	makedepends = cmake
 	makedepends = extra-cmake-modules
 	makedepends = git
 	makedepends = ninja
+	makedepends = python
 	depends = baloo
 	depends = baloo-widgets
 	depends = kbookmarks
@@ -64,13 +64,14 @@ pkgbase = raye-files
 	optdepends = python: bring over the toolbar of an older Dolphin
 	optdepends = qt6-imageformats: thumbnails of WebP and TIFF pictures
 	optdepends = raye-settings: the pages of Raye Settings that Files opens
+	optdepends = raye-shell: folders in a color of their own
 	optdepends = raye-store: look for an app that opens a file
 	provides = dolphin=25.12.3
 	conflicts = dolphin
 	backup = etc/xdg/dolphinrc
 	backup = etc/xdg/kded_device_automounterrc
 	backup = etc/xdg/xdg-desktop-portal/portals.conf
-	source = raye-files::git+https://github.com/Raye-Linux/files.git#commit=ec7740aaa74386ebbf99dd43b2012f538963292b
+	source = raye-files::git+https://github.com/Raye-Linux/files.git#commit=a8069a230abc2783320e537e4754b00e2b1806a8
 	source = DolphinVcsConfig.cmake
 	sha256sums = SKIP
 	sha256sums = 26c7f8d292a36d5e05fb7396165114b1af8d658b8737d6894a95bb5cf9ed9900
