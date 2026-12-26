@@ -11,11 +11,13 @@ pkgname=('raye-theme' 'raye-icon-theme' 'raye-cursor-theme' 'raye-sound-theme'
          'raye-sddm-theme' 'raye-plymouth-theme' 'raye-grub-theme'
          'raye-desktop-defaults')
 pkgver=1.0.30.r207.g18a7a98
-pkgrel=9
+pkgrel=10
 arch=('any')
 url="https://github.com/Raye-Linux/theme"
 license=('CC-BY-SA-4.0')
-makedepends=('git' 'python' 'python-pillow')
+makedepends=('fontconfig' 'git' 'grub' 'inter-font' 'python' 'python-pillow')
+# Pictures, sounds and scripts: there is no program to strip.
+options=('!strip')
 _commit=18a7a9820d635df6eff5ee88123afcc9a1e17e8e
 # Raye's default taskbar layout lives in its patches to Plasma.
 _desktop_commit=a3a712f58428641b28bfc1ceaca801d56d26f815
@@ -83,6 +85,11 @@ package_raye-theme() {
   install -Dm644 -t "$pkgdir/usr/share/konsole" konsole/RayeNight.colorscheme konsole/RayeDay.colorscheme konsole/Raye.profile
 
   install -Dm644 -t "$pkgdir/usr/share/pixmaps" assets/logo/raye-eye.png
+  local _size
+  for _size in 16 22 24 32 48 64 96 128 256 512; do
+    install -Dm644 "assets/icons/raye-eye-$_size.png" \
+      "$pkgdir/usr/share/icons/hicolor/${_size}x$_size/apps/raye-eye.png"
+  done
   install -Dm644 -t "$pkgdir/usr/share/raye" assets/logo/raye-logo.png assets/logo/raye-logo-night.png
   # Pictures of the sign-in screen, the lock screen and the admin prompt.
   _install_themes usr/share/raye assets/signin
@@ -124,14 +131,21 @@ package_raye-sddm-theme() {
   license=('GPL-3.0-or-later AND CC-BY-SA-4.0')
   # Main.qml imports org.raye.signin (raye-shell), the network and battery
   # modules of Plasma, and draws its own on-screen keyboard.
-  depends=('inter-font' 'plasma-nm' 'plasma-workspace' 'qt6-virtualkeyboard' 'raye-shell'
-           'raye-theme' 'sddm')
+  # The screen runs on KWin, as Raye has no X session.
+  depends=('inter-font' 'kwin' 'layer-shell-qt' 'plasma-nm' 'plasma-workspace'
+           'qt6-virtualkeyboard' 'raye-cursor-theme' 'raye-shell' 'raye-theme' 'sddm')
 
   cd "$pkgbase"
   _install_themes usr/share/sddm/themes sddm/raye
   # SDDM reads this folder in name order and the last file wins, so the name
   # has to sort after default.conf for the Raye theme to be selected.
-  install -Dm644 -t "$pkgdir/usr/lib/sddm/sddm.conf.d" sddm/sddm-theme-raye.conf
+  install -Dm644 -t "$pkgdir/usr/lib/sddm/sddm.conf.d" sddm/sddm-theme-raye.conf \
+    config/sddm-raye.conf
+  # The picture of an account without one. SDDM's own has the same name in the
+  # folder upstream uses, so Raye's gets a folder of its own.
+  install -Dm644 assets/signin/face-512.png "$pkgdir/usr/share/raye/faces/.face.icon"
+  sed -i 's|^FacesDir=.*|FacesDir=/usr/share/raye/faces|' \
+    "$pkgdir/usr/lib/sddm/sddm.conf.d/sddm-raye.conf"
 }
 
 package_raye-plymouth-theme() {
@@ -141,6 +155,9 @@ package_raye-plymouth-theme() {
 
   cd "$pkgbase"
   _install_themes usr/share/plymouth/themes plymouth/raye
+  # The picture stays until the sign-in screen paints.
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system/plymouth-quit.service.d" \
+    plymouth/systemd/plymouth-quit.service.d/raye-retain-splash.conf
 
   # This edition's boot screen reads "Raye Arch" where Raye's reads
   # "Raye Linux": the same typeface (Poppins Bold, SIL Open Font License),
@@ -156,6 +173,20 @@ package_raye-grub-theme() {
 
   cd "$pkgbase"
   _install_themes usr/share/grub/themes grub/raye
+
+  # GRUB draws only its own kind of font: made here from Inter, and loaded by
+  # a step of grub-mkconfig that leaves them out under Secure Boot.
+  local _inter=/usr/share/fonts/inter/Inter.ttc _face _name _index
+  for _face in Regular SemiBold; do
+    _index=$(fc-scan -f '%{index} %{fullname}\n' "$_inter" | sed -n "s/ Inter $_face\$//p")
+    _name=Inter
+    [[ $_face == Regular ]] || _name="Inter $_face"
+    install -d "$pkgdir/usr/share/grub/themes/raye/fonts"
+    grub-mkfont -i "$_index" -n "$_name" -s 20 \
+      -o "$pkgdir/usr/share/grub/themes/raye/fonts/inter-${_face,,}-20.pf2" \
+      "$_inter"
+  done
+  install -Dm755 -t "$pkgdir/etc/grub.d" grub/06_raye_fonts
 }
 
 # The settings that make Raye the look a new account starts with. They are
@@ -171,7 +202,7 @@ package_raye-desktop-defaults() {
   backup=(etc/xdg/{kdeglobals,kded5rc,ksplashrc,kscreenlockerrc,powerdevilrc}
           etc/xdg/{kcm-about-distrorc,kwinrc,kwinrulesrc,ksmserverrc}
           etc/xdg/{kcminputrc,klaunchrc,plasmarc,plasmaparc,konsolerc}
-          etc/xdg/gtk-{3.0,4.0}/settings.ini)
+          etc/xdg/gtk-{3.0,4.0}/settings.ini etc/xdg/fastfetch/config.jsonc)
   cd "$pkgbase"
 
   local _f
@@ -189,6 +220,13 @@ package_raye-desktop-defaults() {
   sed -i -e 's|^Variant=.*|Variant=Based on Arch Linux|' \
          -e 's|^LogoPath=.*|LogoPath=/usr/share/pixmaps/raye-eye.png|' \
     "$pkgdir/etc/xdg/kcm-about-distrorc"
+
+  # Raye's fastfetch, the document types it adds, and what the Store's apps
+  # may read of the look.
+  install -Dm644 -t "$pkgdir/etc/xdg/fastfetch" fetch/config.jsonc
+  install -Dm644 -t "$pkgdir/usr/share/raye/fetch" fetch/raye.txt
+  install -Dm644 -t "$pkgdir/usr/share/mime/packages" config/mime/raye-documents.xml
+  _install_themes usr/share/raye-store/flatpak config/flatpak/overrides
 
   # Font rules: the file lives with fontconfig's own, the link turns it on.
   install -Dm644 config/fonts/50-raye-fonts.conf \
