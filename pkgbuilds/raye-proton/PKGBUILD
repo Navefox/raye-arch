@@ -9,6 +9,11 @@
 # Linux ships, from the package Raye publishes. The checksum is the one in
 # the package list signed with Raye's archive key,
 # EA7369D4C3A310B2DF3DFC16D3AA2E625DDE161E.
+#
+# Left out: raye-proton-fetch, a system service that installs this package
+# with apt once Steam, Lutris or Heroic is there. On Arch that would be an
+# unattended "pacman -S" between two updates of the system; here the package
+# comes with raye-gaming.
 
 pkgname=raye-proton
 _ge=11.14
@@ -27,7 +32,7 @@ optdepends=('steam: the games'
             'raye-wine: knows the graphics cards that need Direct3D on OpenGL')
 # Shipped as it was built: Steam's runtime has what it needs.
 options=('!strip' '!debug' 'staticlibs' 'libtool' 'emptydirs')
-_commit=39fb37e65f4d381a8421eb456e2c4bd427ea1afa
+_commit=04a1ebc1a7efd6d0aa3ba00445a98b20f0e48f3d
 source=("https://dl.rayelinux.com/apt/pool/main/r/raye-proton/raye-proton_$_ge+raye${_build}_amd64.deb"
         "raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=$_commit")
 noextract=("raye-proton_$_ge+raye${_build}_amd64.deb")
@@ -65,6 +70,8 @@ package() {
   install -Dm755 -t "$pkgdir/usr/lib/raye" "$_raye"/raye-proton-{setup,default}
   install -Dm644 -t "$_user" "$_raye"/raye-proton-{setup.service,default.service,default.path}
   sed -i 's|/usr/libexec/|/usr/lib/raye/|g' "$_user"/raye-proton-*.service
+  grep -q '^ExecStart=/usr/lib/raye/raye-proton-setup' "$_user/raye-proton-setup.service"
+  [[ -z $(grep -l /usr/libexec "$pkgdir"/usr/{bin,lib/raye,lib/systemd/user}/raye-*) ]]
 
   # Compares compatibility tools with the same programs.
   install -Dm755 -t "$pkgdir/usr/bin" "$_bench/raye-proton-bench"

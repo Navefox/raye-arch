@@ -16,8 +16,8 @@
 # this package does not have.
 
 pkgname=raye-wine
-pkgver=11.22.1.raye7.r40.g7d84646
-pkgrel=2
+pkgver=11.22.1.raye10.r61.gd6f60fa
+pkgrel=1
 pkgdesc="Raye's layer for Windows programs, kept apart in /opt/raye-wine"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/wine"
@@ -54,7 +54,7 @@ optdepends=('gst-plugins-bad: H.264 video in Windows programs'
 # The Windows side does not take link-time optimization, and makepkg's strip
 # for Windows files would wipe the mark Wine knows its own DLLs by.
 options=('!lto' '!debug' '!pestrip')
-_commit=7d84646e2be09d81f66d263f6665765b3c539d53
+_commit=d6f60fa4e516ddb0569f446e2aab056cbf67ca5c
 _wine=11.22
 _dxvk=3.1.1
 _vkd3d=3.1
@@ -223,6 +223,11 @@ check() {
       test_split.py | test_packaging.py) continue ;;
     esac
     echo "  ${_test##*/}"
+    # One is a script of its own, in which unittest would find nothing.
+    if [[ ${_test##*/} == test_desktop_languages.py ]]; then
+      python -I -B "$_test"
+      continue
+    fi
     python -I -B -m unittest discover -q -s "$pkgname/tests" -p "${_test##*/}"
   done
 }

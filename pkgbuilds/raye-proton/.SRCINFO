@@ -22,7 +22,7 @@ pkgbase = raye-proton
 	options = libtool
 	options = emptydirs
 	source = https://dl.rayelinux.com/apt/pool/main/r/raye-proton/raye-proton_11.14+raye2_amd64.deb
-	source = raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=39fb37e65f4d381a8421eb456e2c4bd427ea1afa
+	source = raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=04a1ebc1a7efd6d0aa3ba00445a98b20f0e48f3d
 	sha256sums = 355c78b28968ea2acd700889a4c61bdc7f19c892b208fe8a77f168779d54d57b
 	sha256sums = SKIP
 

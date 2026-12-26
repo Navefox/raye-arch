@@ -7,29 +7,33 @@
 # needs it, and the launcher falls back to it by itself.
 #
 # Left out: raye-windows-components (it checks Microsoft's downloads with
-# osslsigncode, which is not in the Arch repositories) with its units, and
+# osslsigncode, which is not in the Arch repositories) with its units and
+# raye-windows-prepare.path, which only waits for its downloads, and
 # raye-windows-cleanup (it tidies up after older Raye releases, and would
 # delete the menu entries of programs a person installed with plain Wine).
 
 pkgname=raye-windows-apps
-pkgver=1.0.47.r284.g39fb37e
-pkgrel=2
+pkgver=1.1.0.dev17.r505.g04a1ebc
+pkgrel=1
 pkgdesc="Open Windows programs with a double click, each in its own space"
 arch=('any')
 url="https://github.com/Raye-Linux/iso"
 license=('GPL-3.0-or-later')
 # The colour files show Inter where a program asks for Segoe UI, and the
-# launcher gives FL Studio the Liberation fonts.
+# launcher gives FL Studio the Liberation fonts. raye-windows-ui tells the
+# folder picker what is installed where, from that version on.
 depends=('bash' 'coreutils' 'findutils' 'grep' 'inter-font' 'kdialog'
-         'libnotify' 'python' 'python-gobject' 'sed' 'systemd'
-         'raye-windows-ui' 'raye-wine' 'ttf-liberation' 'wine' 'wine-gecko' 'wine-mono' 'winetricks'
-         'xorg-server-xvfb' 'xorg-xprop' 'xorg-xwininfo')
+         'libnotify' 'procps-ng' 'python' 'python-gobject' 'raye-windows-ui>=2.1.0.dev11'
+         'raye-wine' 'sed' 'systemd' 'ttf-liberation' 'util-linux' 'wine' 'wine-gecko'
+         'wine-mono' 'winetricks' 'xorg-server-xvfb' 'xorg-xprop' 'xorg-xwininfo')
 makedepends=('git')
+checkdepends=('python-pytest' 'ttf-dejavu')
 optdepends=('kio-extras: show the icon of .exe files in the file manager'
             'raye-theme: the Raye icon in dialogs and notifications'
-            'raye-tuning: Game Mode for Windows games')
+            'raye-tuning: Game Mode for Windows games'
+            'udisks2: open the disk a program was installed on')
 backup=('etc/xdg/mimeapps.list')
-_commit=39fb37e65f4d381a8421eb456e2c4bd427ea1afa
+_commit=04a1ebc1a7efd6d0aa3ba00445a98b20f0e48f3d
 source=("raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=$_commit")
 sha256sums=('SKIP')
 
@@ -38,6 +42,81 @@ pkgver() {
   local _version
   _version=$(sed -n '1s/^raye-base (\(.*\)) .*$/\1/p' packages/raye-base/debian/changelog)
   printf '%s.r%s.g%s' "${_version//[-~]/.}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+# Change a file with sed, one expression after the other. Each of them has to
+# change something: when upstream rewrites a line, the build stops here.
+_change() {
+  local _file="$1" _expr
+  shift
+  for _expr in "$@"; do
+    if sed "$_expr" "$_file" | cmp -s - "$_file"; then
+      echo "$_file: nothing to change for $_expr" >&2
+      return 1
+    fi
+    sed -i "$_expr" "$_file"
+  done
+}
+
+prepare() {
+  cd raye-iso/packages/raye-base/release/windows
+
+  # Upstream keeps its helpers in /usr/libexec, which Arch does not use.
+  local _file
+  for _file in raye-run-windows raye-windows-prepare{,.service} \
+    raye-windows-install-into.desktop workarea/org.raye.XWaylandWorkArea.service; do
+    _change "$_file" 's|/usr/libexec/|/usr/lib/raye/|g'
+  done
+
+  # The name over the questions they ask.
+  _change raye-run-windows 's/--title "Raye Linux"/--title "Raye Arch"/'
+  _change raye-windows-install-into 's/--title "Raye Linux"/--title "Raye Arch"/'
+  _change raye-windows-place 's/"--title", "Raye Linux"/"--title", "Raye Arch"/'
+
+  # Some programs have a better Linux version, which the launcher offers to
+  # open in Raye Store. Without the Store that answer would open nothing, so
+  # it is only offered when the Store is there. The fonts FL Studio needs
+  # are in other folders on Arch.
+  _change raye-run-windows \
+    's/^if \[ -n "$file" \] && \[ -n "$native" \]; then$/if [ -n "$file" ] \&\& [ -n "$native" ] \&\& command -v raye-store >\/dev\/null; then/' \
+    's|faces=/usr/share/fonts/truetype$|faces=/usr/share/fonts|' \
+    's|\$faces/dejavu/|$faces/TTF/|g'
+
+  # With a Wine other than its own, upstream leaves .NET and web pages out of
+  # the ready space unless a table names the add-on versions that Wine wants.
+  # Arch updates wine-mono and wine-gecko together with wine: use them.
+  _change raye-windows-prepare \
+    's/^    wanted = raye_addons() if wine\.raye else .*/    if not wine.raye:\n        return ""\n    wanted = raye_addons()/'
+
+  # The cleanup is left out. The live image to stay out of is Arch's, and the
+  # account of the sign-in screen needs no Windows space.
+  _change raye-windows-prepare.service '/^# once per account/d' '/^ExecStartPre=/d' \
+    's|^ConditionKernelCommandLine=!boot=casper$|ConditionKernelCommandLine=!archisobasedir\nConditionUser=!@system|'
+}
+
+check() {
+  cd raye-iso/packages/raye-base/release/windows
+
+  # The tests put stand-ins for Wine and the tools around it before /usr/bin,
+  # and count on the others to be missing. Here the real ones are installed,
+  # as dependencies: the tests see a /usr/bin without them. And they wait 20
+  # seconds instead of 6 for a notice to close, for a busy build machine.
+  local _commands="$srcdir/commands"
+  rm -rf "$_commands"
+  mkdir "$_commands"
+  ln -s /usr/bin/* "$_commands/"
+  rm -f "$_commands"/{raye-*,wine*,msiexec,regedit}
+  _change tests/test_run_windows.py "s|/usr/bin:/bin|$_commands|" \
+    's/for _ in range(60):/for _ in range(200):/'
+
+  # Not test_components.py: that tool is left out. The single tests skipped
+  # after it ask for the very lines prepare() changes.
+  python -B -m pytest -q -p no:cacheprovider tests --ignore=tests/test_components.py \
+    --deselect=tests/test_live_guard.py::LiveGuard::test_the_windows_preparation_skips_the_live_session \
+    --deselect=tests/test_prepare.py::Prepare::test_no_mono_means_no_download_question \
+    --deselect=tests/test_prepare.py::Units::test_service \
+    --deselect=tests/test_run_windows.py::RunWindows::test_profile_found_from_the_download_folder \
+    --deselect=tests/test_xwayland_workarea.py::KWinScript::test_helper_answers_the_name_the_script_calls
 }
 
 package() {
@@ -54,7 +133,7 @@ package() {
   install -Dm644 -t "$pkgdir/etc/xdg" mimeapps.list
 
   # What the launcher asks and reads.
-  install -Dm755 -t "$_lib" raye-windows-{prepare,profile,needs,plugin-kind,install-into}
+  install -Dm755 -t "$_lib" raye-windows-{prepare,profile,needs,plugin-kind,install-into,place}
   install -Dm644 -t "$_share/raye/windows" default.profile raye-night.reg raye-day.reg
   install -Dm644 -t "$_share/raye/windows-profiles" profiles/*.profile
   install -Dm644 -t "$_share/raye/windows-verbs" verbs/*.verb
@@ -82,42 +161,13 @@ package() {
   install -Dm644 workarea/kwin-script/contents/code/main.js \
     "$_share/kwin/scripts/raye-xwayland-workarea/contents/code/main.js"
 
-  # Upstream keeps its helpers in /usr/libexec, which Arch does not use.
-  sed -i 's|/usr/libexec/|/usr/lib/raye/|g' \
-    "$pkgdir/usr/bin/raye-run-windows" \
-    "$_user/raye-windows-prepare.service" \
-    "$_share/dbus-1/services/org.raye.XWaylandWorkArea.service" \
-    "$_share/kio/servicemenus/raye-windows-install-into.desktop"
-
-  # The name over the questions they ask.
-  sed -i 's/--title "Raye Linux"/--title "Raye Arch"/' \
-    "$pkgdir/usr/bin/raye-run-windows" "$_lib/raye-windows-install-into"
-
-  # Some programs have a better Linux version, which the launcher offers to
-  # open in Raye Store. Without the Store that answer would open nothing, so
-  # it is only offered when the Store is there. The fonts FL Studio needs
-  # are in other folders on Arch.
-  sed -i -e 's/^if \[ -n "$file" \] && \[ -n "$native" \]; then$/if [ -n "$file" ] \&\& [ -n "$native" ] \&\& command -v raye-store >\/dev\/null; then/' \
-         -e 's|faces=/usr/share/fonts/truetype$|faces=/usr/share/fonts|' \
-         -e 's|\$faces/dejavu/|$faces/TTF/|g' \
-    "$pkgdir/usr/bin/raye-run-windows"
-
-  # With a Wine other than its own, upstream leaves .NET and web pages out of
-  # the ready space unless a table names the add-on versions that Wine wants.
-  # Arch updates wine-mono and wine-gecko together with wine: use them.
-  sed -i 's/^    wanted = raye_addons() if wine\.raye else .*/    if not wine.raye:\n        return ""\n    wanted = raye_addons()/' \
-    "$_lib/raye-windows-prepare"
-
-  # The cleanup is left out. The live image to stay out of is Arch's, and the
-  # account of the sign-in screen needs no Windows space.
-  sed -i -e '/^# once per account/d' -e '/^ExecStartPre=/d' \
-         -e 's|^ConditionKernelCommandLine=.*|ConditionKernelCommandLine=!archisobasedir\nConditionUser=!@system|' \
-    "$_user/raye-windows-prepare.service"
-
   # Upstream's package turns the timer on when it is installed. A link in
   # /usr/lib does the same here; "systemctl --user mask" turns it off.
   install -d "$_user/timers.target.wants"
   ln -s ../raye-windows-prepare.timer "$_user/timers.target.wants/"
+
+  # Nothing may still look for a helper where upstream has it.
+  [[ -z $(grep -rIl /usr/libexec "$pkgdir") ]]
 
   install -Dm644 ../../../../LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

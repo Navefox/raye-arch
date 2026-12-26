@@ -1,10 +1,12 @@
 pkgbase = raye-windows-apps
 	pkgdesc = Open Windows programs with a double click, each in its own space
-	pkgver = 1.0.47.r284.g39fb37e
-	pkgrel = 2
+	pkgver = 1.1.0.dev17.r505.g04a1ebc
+	pkgrel = 1
 	url = https://github.com/Raye-Linux/iso
 	arch = any
 	license = GPL-3.0-or-later
+	checkdepends = python-pytest
+	checkdepends = ttf-dejavu
 	makedepends = git
 	depends = bash
 	depends = coreutils
@@ -13,13 +15,15 @@ pkgbase = raye-windows-apps
 	depends = inter-font
 	depends = kdialog
 	depends = libnotify
+	depends = procps-ng
 	depends = python
 	depends = python-gobject
+	depends = raye-windows-ui>=2.1.0.dev11
+	depends = raye-wine
 	depends = sed
 	depends = systemd
-	depends = raye-windows-ui
-	depends = raye-wine
 	depends = ttf-liberation
+	depends = util-linux
 	depends = wine
 	depends = wine-gecko
 	depends = wine-mono
@@ -30,8 +34,9 @@ pkgbase = raye-windows-apps
 	optdepends = kio-extras: show the icon of .exe files in the file manager
 	optdepends = raye-theme: the Raye icon in dialogs and notifications
 	optdepends = raye-tuning: Game Mode for Windows games
+	optdepends = udisks2: open the disk a program was installed on
 	backup = etc/xdg/mimeapps.list
-	source = raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=39fb37e65f4d381a8421eb456e2c4bd427ea1afa
+	source = raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=04a1ebc1a7efd6d0aa3ba00445a98b20f0e48f3d
 	sha256sums = SKIP
 
 pkgname = raye-windows-apps
