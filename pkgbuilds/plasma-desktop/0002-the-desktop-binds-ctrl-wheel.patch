@@ -1,0 +1,12 @@
+Ctrl + wheel on the desktop belongs to Raye's desktop menu, for every account.
+
+--- a/desktoppackage/contents/defaults
++++ b/desktoppackage/contents/defaults
+@@ -6,6 +6,7 @@ RuntimePlatform=Desktop
+ [Desktop][ContainmentActions]
+ RightButton;NoModifier=org.kde.contextmenu
+ MiddleButton;NoModifier=org.kde.paste
++wheel:Vertical;ControlModifier=org.raye.desktopmenu
+ 
+ [Panel]
+ Containment=org.kde.panel

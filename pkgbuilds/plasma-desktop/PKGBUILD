@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# The Plasma desktop with Raye's changes: Ctrl + wheel resizes the icons, an
+# icon being moved shows a see-through copy, and "Desktop and Wallpaper"
+# opens Raye Settings. Upstream keeps the same patches for Plasma 6.6 in the
+# desktop repository; these are for the version Arch ships. Two of them are
+# not needed here: the layout of new accounts comes with Raye's look
+# (raye-desktop-defaults), and there are no older accounts to move over.
+#
+# The package has the name of Arch's own and a release number just above it,
+# so it stands in for that one and gives way to Arch's next version. Raise
+# pkgver here whenever Arch does.
+
+pkgname=plasma-desktop
+pkgver=6.8.4
+pkgrel=1.1
+pkgdesc="The Plasma desktop, with Raye's changes"
+arch=('x86_64')
+url="https://kde.org/plasma-desktop/"
+license=('GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND GFDL-1.2-or-later AND MIT AND Unicode-DFS-2016 AND (GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL) AND (LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL)')
+depends=('attica' 'baloo' 'glibc' 'kauth' 'kbookmarks' 'kcmutils' 'kcodecs'
+         'kcolorscheme' 'kcompletion' 'kconfig' 'kconfigwidgets' 'kcoreaddons'
+         'kcrash' 'kdbusaddons' 'kdeclarative' 'kfilemetadata' 'kglobalaccel'
+         'kguiaddons' 'ki18n' 'kiconthemes' 'kio' 'kirigami' 'kirigami-addons'
+         'kitemmodels' 'kitemviews' 'kjobwidgets' 'kmenuedit' 'knewstuff'
+         'knotifications' 'knotifyconfig' 'kpackage' 'kpipewire' 'krunner'
+         'kscreenlocker' 'kservice' 'ksvg' 'kwidgetsaddons' 'kwindowsystem'
+         'kxmlgui' 'libcanberra' 'libgcc' 'libglvnd' 'libksysguard'
+         'libplasma' 'libstdc++' 'libwacom' 'libx11' 'libxcb' 'libxkbcommon'
+         'libxkbfile' 'plasma-activities' 'plasma-activities-stats'
+         'plasma-workspace' 'plasma5support' 'polkit-qt6' 'powerdevil'
+         'qt6-5compat' 'qt6-base' 'qt6-declarative' 'qt6-virtualkeyboard'
+         'sdl2-compat' 'solid' 'sonnet' 'systemd-libs' 'systemsettings'
+         'wayland' 'xcb-util-keysyms' 'xdg-user-dirs')
+makedepends=('cmake' 'extra-cmake-modules' 'intltool' 'kaccounts-integration' 'kdoctools'
+             'libibus' 'ninja' 'scim' 'wayland-protocols')
+optdepends=('bluedevil: Bluetooth in the notification area'
+            'emoji-font: the emoji selector'
+            'ibus: typing in languages with many characters, with IBus'
+            'kaccounts-integration: online accounts'
+            'kscreen: the settings of screens'
+            'plasma-nm: networks in the notification area'
+            'plasma-pa: the volume in the notification area'
+            'polkit-kde-agent: asks for the password of an administrator'
+            'scim: typing in languages with many characters, with SCIM')
+source=("https://download.kde.org/stable/plasma/$pkgver/$pkgname-$pkgver.tar.xz"{,.sig}
+        '0001-ctrl-wheel-reaches-a-full-desktop.patch'
+        '0002-the-desktop-binds-ctrl-wheel.patch'
+        '0003-desktop-and-wallpaper-opens-raye-settings.patch'
+        '0004-a-see-through-icon-follows-the-pointer.patch')
+sha256sums=('b97fd9e0d7dc188b3f1f52bc09ac2896d07c0f69dfe445789fae29ffce83b910'
+            'SKIP'
+            '252d0cfaeccb8faa22137316a3dc62ddc6be47e957a97325c1e68367433ca157'
+            '8412035b84d399565552de32092be524a443cac60d912dd824091edbe1838611'
+            '2da08776de33ea011592dfb5afbcdf283c9b9461f45720c546cf0e7e5a94e7f1'
+            '4bdb33f3a0f6ef2644d4d30e75a55a634c2b2c167c0d02e65e0797fee770f45d')
+# Bhushan Shah, who signs the releases, from KDE's list of release keys.
+validpgpkeys=('58743C0A93487794BC44ECE873C3D7758E7A544A')
+
+prepare() {
+  local _patch
+  for _patch in "$srcdir"/0*.patch; do
+    patch -d "$pkgname-$pkgver" -Np1 -i "$_patch"
+  done
+}
+
+build() {
+  # Plasma's own tests stay off, one of them never ends without a session.
+  cmake -S "$pkgname-$pkgver" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DKDE_INSTALL_LIBEXECDIR=lib \
+    -DBUILD_TESTING=OFF \
+    -DRAYE_TESTING=ON
+  cmake --build build
+}
+
+check() {
+  ctest --test-dir build -R '^raye' --output-on-failure --no-tests=error
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" \
+    "$pkgname-$pkgver"/LICENSES/{BSD-2-Clause,BSD-3-Clause,GFDL-1.2-or-later,MIT,Unicode-DFS-2016,LicenseRef-KDE-Accepted-GPL,LicenseRef-KDE-Accepted-LGPL}.txt
+
+  # Nothing may be left in the folder Arch does not use.
+  [[ ! -e $pkgdir/usr/libexec ]]
+}

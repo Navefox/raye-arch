@@ -1,0 +1,54 @@
+"Desktop and Wallpaper" opens the Background page of Raye Settings.
+
+--- a/containments/desktop/package/contents/ui/main.qml
++++ b/containments/desktop/package/contents/ui/main.qml
+@@ -453,7 +453,13 @@ ContainmentItem {
+             text: i18nc("@action:inmenu opens config dialog", "Desktop and Wallpaper")
+             icon.name: "preferences-desktop-wallpaper"
+             shortcut:"Ctrl+Shift+D"
+-            onTriggered: Plasmoid.containment.configureRequested(Plasmoid)
++            onTriggered: {
++                if (Folder.AppLauncher.rayeSettings) {
++                    Folder.AppLauncher.openUrl("settings:personalization/background");
++                } else {
++                    Plasmoid.containment.configureRequested(Plasmoid);
++                }
++            }
+         }
+ 
+         Component.onCompleted: {
+--- a/containments/desktop/plugins/folder/applauncher.cpp
++++ b/containments/desktop/plugins/folder/applauncher.cpp
+@@ -9,6 +9,8 @@
+ #include <KIO/OpenUrlJob>
+ #include <KNotificationJobUiDelegate>
+ 
++#include <QStandardPaths>
++
+ void AppLauncher::openUrl(const QUrl &url)
+ {
+     auto *job = new KIO::OpenUrlJob(url);
+@@ -16,4 +18,10 @@ void AppLauncher::openUrl(const QUrl &url)
+     job->start();
+ }
+ 
++bool AppLauncher::rayeSettings() const
++{
++    return qEnvironmentVariable("RAYE_PROFILE") != QLatin1String("standard")
++        && !QStandardPaths::findExecutable(QStringLiteral("raye-settings")).isEmpty();
++}
++
+ #include "moc_applauncher.cpp"
+--- a/containments/desktop/plugins/folder/applauncher.h
++++ b/containments/desktop/plugins/folder/applauncher.h
+@@ -15,8 +15,10 @@ class AppLauncher : public QObject
+     Q_OBJECT
+     QML_ELEMENT
+     QML_SINGLETON
++    Q_PROPERTY(bool rayeSettings READ rayeSettings CONSTANT)
+ public:
+     Q_INVOKABLE void openUrl(const QUrl &url);
++    bool rayeSettings() const;
+ 
+ private:
+ };
