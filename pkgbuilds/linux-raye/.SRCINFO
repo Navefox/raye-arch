@@ -1,6 +1,6 @@
 pkgbase = linux-raye
 	pkgdesc = The Raye kernel
-	pkgver = 7.3.8
+	pkgver = 7.3.11
 	pkgrel = 1
 	url = https://github.com/Raye-Linux/kernel
 	arch = x86_64
@@ -22,17 +22,19 @@ pkgbase = linux-raye
 	options = !strip
 	options = !debug
 	options = !lto
-	source = https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz
-	source = https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.sign
-	source = raye-kernel::git+https://github.com/Raye-Linux/kernel.git#commit=bb5be9f6aa2d13dd7ec3562830189cdbd47ab10e
-	source = config-arch-7.3.8.arch1-1::https://gitlab.archlinux.org/archlinux/packaging/packages/linux/-/raw/7.3.8.arch1-1/config.x86_64
+	source = https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.11.tar.xz
+	source = https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.11.tar.sign
+	source = raye-kernel::git+https://github.com/Raye-Linux/kernel.git#commit=15d43ea623e15dde476eaa81cfe6e9c389b1a16f
+	source = config-arch-7.3.11.arch1-2::https://gitlab.archlinux.org/archlinux/packaging/packages/linux/-/raw/7.3.11.arch1-2/config.x86_64
 	source = arch.config
+	source = fixes-in-7.3.11.patch
 	validpgpkeys = 647F28654894E3BD457199BE38DBBDC86092693E
-	sha256sums = 92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec
+	sha256sums = 8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e
 	sha256sums = SKIP
 	sha256sums = SKIP
-	sha256sums = 8cd138e323903cbed284b44296e2c25905dc99eed8ecc85bf56fd5664e93b8fd
+	sha256sums = 8e739a0709bb257d9b6fc5311d314417c80ffb54b493ea9986f27865cfe15a23
 	sha256sums = f8a5c7912c56e65352fa0214578c58f27a681ca3570e3a1c03283b55c1c7e66a
+	sha256sums = 995e3b23081e30d91b8c5750c4b2fc7a7424c944c69f093fee45f9cbfd30a680
 
 pkgname = linux-raye
 	pkgdesc = The Raye kernel and its modules

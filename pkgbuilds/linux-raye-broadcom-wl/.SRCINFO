@@ -1,7 +1,7 @@
 pkgbase = linux-raye-broadcom-wl
 	pkgdesc = Broadcom's Wi-Fi driver for the Raye kernel
 	pkgver = 6.30.223.271
-	pkgrel = 1
+	pkgrel = 2
 	url = https://www.broadcom.com/support/download-search?pf=Wireless+LAN+Infrastructure
 	arch = x86_64
 	license = LicenseRef-Broadcom
@@ -9,8 +9,8 @@ pkgbase = linux-raye-broadcom-wl
 	makedepends = clang
 	makedepends = lld
 	makedepends = llvm
-	makedepends = linux-raye-headers=7.3.8-1
-	depends = linux-raye=7.3.8-1
+	makedepends = linux-raye-headers=7.3.11-1
+	depends = linux-raye=7.3.11-1
 	conflicts = broadcom-wl
 	conflicts = broadcom-wl-dkms
 	options = !strip

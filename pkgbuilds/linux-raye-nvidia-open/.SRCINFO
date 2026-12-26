@@ -1,14 +1,14 @@
 pkgbase = linux-raye-nvidia-open
 	pkgdesc = NVIDIA's open kernel modules for the Raye kernel
 	pkgver = 620.85.02
-	pkgrel = 2
+	pkgrel = 3
 	url = https://github.com/NVIDIA/open-gpu-kernel-modules
 	arch = x86_64
 	license = MIT AND GPL-2.0-only
 	makedepends = clang
 	makedepends = lld
 	makedepends = llvm
-	makedepends = linux-raye-headers=7.3.8-1
+	makedepends = linux-raye-headers=7.3.11-1
 	options = !strip
 	options = !debug
 	options = !lto
@@ -17,7 +17,7 @@ pkgbase = linux-raye-nvidia-open
 	sha256sums = afdbd06c129d83834caee49d9764ac8fe0afb2dd07e6030db776ef18befaad58
 
 pkgname = linux-raye-nvidia-open
-	depends = linux-raye=7.3.8-1
+	depends = linux-raye=7.3.11-1
 	depends = nvidia-utils=620.85.02
 	provides = NVIDIA-MODULE
 
