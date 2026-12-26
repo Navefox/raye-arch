@@ -13,7 +13,7 @@
 
 pkgname=raye-windows-apps
 pkgver=1.0.47.r284.g39fb37e
-pkgrel=1
+pkgrel=2
 pkgdesc="Open Windows programs with a double click, each in its own space"
 arch=('any')
 url="https://github.com/Raye-Linux/iso"
@@ -88,6 +88,10 @@ package() {
     "$_user/raye-windows-prepare.service" \
     "$_share/dbus-1/services/org.raye.XWaylandWorkArea.service" \
     "$_share/kio/servicemenus/raye-windows-install-into.desktop"
+
+  # The name over the questions they ask.
+  sed -i 's/--title "Raye Linux"/--title "Raye Arch"/' \
+    "$pkgdir/usr/bin/raye-run-windows" "$_lib/raye-windows-install-into"
 
   # Some programs have a better Linux version, which the launcher offers to
   # open in Raye Store. Without the Store that answer would open nothing, so

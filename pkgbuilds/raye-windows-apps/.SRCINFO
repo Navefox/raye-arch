@@ -1,7 +1,7 @@
 pkgbase = raye-windows-apps
 	pkgdesc = Open Windows programs with a double click, each in its own space
 	pkgver = 1.0.47.r284.g39fb37e
-	pkgrel = 1
+	pkgrel = 2
 	url = https://github.com/Raye-Linux/iso
 	arch = any
 	license = GPL-3.0-or-later

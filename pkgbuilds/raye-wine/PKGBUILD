@@ -258,6 +258,7 @@ package() {
   # What Raye knows about Windows programs, and the tools that read it. A
   # later answer can be dropped into /var/lib without a new package.
   install -Dm755 -t "$pkgdir/usr/bin" "$_raye"/release/windows/raye-windows-{titles,package,inspect}
+  sed -i 's/"--title", "Raye Linux"/"--title", "Raye Arch"/' "$pkgdir/usr/bin/raye-windows-package"
   install -Dm644 -t "$_share/raye/windows-titles" "$_raye"/release/windows/titles/*.titles
   install -d "$pkgdir/var/lib/raye/windows-titles"
 
