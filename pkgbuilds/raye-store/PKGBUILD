@@ -13,7 +13,7 @@
 pkgbase=raye-store
 pkgname=('raye-store' 'raye-windows-ui')
 pkgver=2.0.8.r87.g118433a
-pkgrel=1
+pkgrel=2
 arch=('x86_64')
 url="https://github.com/Raye-Linux/store"
 license=('GPL-3.0-or-later')
@@ -70,6 +70,8 @@ package_raye-store() {
            'kconfig' 'kcoreaddons' 'kdbusaddons' 'kde-cli-tools' 'ki18n' 'kirigami'
            'knotifications' 'kwindowsystem' 'packagekit' 'packagekit-qt6' 'polkit' 'python'
            'qt6-base' 'qt6-declarative' 'qt6-imageformats' 'qt6-svg' 'raye-style' 'systemd')
+  # The Store answers for Discover's command, which KDE's apps call.
+  conflicts=('discover')
   optdepends=('fuse2: run AppImages that need the older FUSE library'
               'inter-font: the font of the Store'
               'raye-settings: the pages of Raye Settings the Store opens'
@@ -104,12 +106,6 @@ package_raye-store() {
   # The group of people who may use sudo is called wheel on Arch.
   sed -i -e 's/isInGroup("sudo")/isInGroup("wheel")/' -e 's/(group sudo)/(group wheel)/' \
     "$_share/polkit-1/rules.d/51-raye-store.rules"
-
-  # Upstream takes the place of Discover's command. pacman does not let two
-  # packages own one file, so the stand-in is kept out of /usr/bin until Raye
-  # Arch has its own way to switch it in.
-  install -d "$_share/raye-store/wrappers"
-  mv "$pkgdir/usr/bin/plasma-discover" "$_share/raye-store/wrappers/"
 
   # Upstream's package turns the timers on when it is installed. Links in
   # /usr/lib do the same here; "systemctl mask" turns one off.

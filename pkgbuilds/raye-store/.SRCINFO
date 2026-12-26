@@ -1,6 +1,6 @@
 pkgbase = raye-store
 	pkgver = 2.0.8.r87.g118433a
-	pkgrel = 1
+	pkgrel = 2
 	url = https://github.com/Raye-Linux/store
 	arch = x86_64
 	license = GPL-3.0-or-later
@@ -59,6 +59,7 @@ pkgname = raye-store
 	optdepends = raye-settings: the pages of Raye Settings the Store opens
 	optdepends = raye-windows-apps: install and run Windows programs
 	optdepends = raye-windows-ui: list and remove Windows programs
+	conflicts = discover
 
 pkgname = raye-windows-ui
 	pkgdesc = Start menu entries, list and removal of installed Windows programs
