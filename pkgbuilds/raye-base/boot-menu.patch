@@ -60,6 +60,32 @@
          id = part[n - 1]
          sub(/^gnulinux-(simple-)?/, "", id)
          part[n - 1] = "raye-safe-graphics-" id
+--- a/grub/31_raye_menu_wait
++++ b/grub/31_raye_menu_wait
+@@ -1,11 +1,17 @@
+ #!/bin/sh
+-# Runs after 30_os-prober. When it finds Windows it opens the hidden menu
+-# for 10 seconds; Raye gives every menu it shows 3 (50-raye.cfg). Left out
+-# when the wait was set by hand.
++# Runs after 30_os-prober, which wrote the other systems of this PC into the
++# file that this goes to as well. With Windows or another one there, the
++# hidden menu (50-raye.cfg) opens for 3 seconds. Left out when the wait was
++# set by hand.
+ set -e
+ [ "${GRUB_TIMEOUT:-}" = 0 ] || exit 0
++menu=/proc/$$/fd/1
++[ -f "$menu" ] || exit 0
++awk '/^### BEGIN .*\/30_os-prober / { on = 1 }
++     /^### END / { on = 0 }
++     on && /^(menuentry|submenu) / { found = 1 }
++     END { exit !found }' "$menu" || exit 0
+ cat <<'GRUB'
+-if [ "${timeout_style}" = menu ]; then
+-  if [ "${timeout}" = 10 ]; then set timeout=3; fi
+-fi
++set timeout_style=menu
++if [ "${timeout}" = 0 ]; then set timeout=3; fi
+ GRUB
 --- a/grub/32_raye_other_systems
 +++ b/grub/32_raye_other_systems
 @@ -9,7 +9,7 @@
@@ -346,7 +372,73 @@
      start_raye(code, env)
      assert (env["timeout_style"], env["timeout"]) == ("menu", "5")
  
-@@ -231,7 +250,7 @@
+@@ -203,25 +222,52 @@
+ WAIT = GRUB / "31_raye_menu_wait"
+ 
+ 
+-def menu_wait_code(timeout="0"):
++# grub-mkconfig gives every script the same file to write to
++BEFORE = """### BEGIN /etc/grub.d/10_linux ###
++menuentry 'Raye Arch' --class raye {
++}
++### END /etc/grub.d/10_linux ###
++
++### BEGIN /etc/grub.d/30_os-prober ###
++%s### END /etc/grub.d/30_os-prober ###
++"""
++WINDOWS = "menuentry 'Windows' --class windows --class os {\n}\n"
++
++
++def menu_wait_code(tmp_path, found="", timeout="0"):
+     env = {"PATH": "/usr/bin:/bin", "GRUB_TIMEOUT": timeout}
+-    return subprocess.run(["sh", str(WAIT)], env=env, capture_output=True, text=True,
+-                          check=True).stdout
++    before = BEFORE % found
++    menu = tmp_path / "grub.cfg.new"
++    menu.write_text(before)
++    with menu.open("a") as f:
++        subprocess.run(["sh", str(WAIT)], env=env, stdout=f, check=True)
++    text = menu.read_text()
++    assert text.startswith(before)
++    return text[len(before):]
+ 
+ 
+-def test_another_system_on_the_disk_gets_three_seconds():
+-    # 30_os-prober opens the menu for 10 seconds when it finds Windows
+-    env = {"timeout_style": "menu", "timeout": "10"}
+-    run_grub(menu_wait_code(), env)
+-    assert env["timeout"] == "3"
+-    # no other system: the hidden menu is left alone
++def test_another_system_on_the_disk_gets_three_seconds(tmp_path):
+     env = {"timeout_style": "hidden", "timeout": "0"}
+-    run_grub(menu_wait_code(), env)
+-    assert (env["timeout_style"], env["timeout"]) == ("hidden", "0")
++    run_grub(menu_wait_code(tmp_path, WINDOWS), env)
++    assert (env["timeout_style"], env["timeout"]) == ("menu", "3")
++    # Settings asked for a longer one
++    env = {"timeout_style": "menu", "timeout": "30"}
++    run_grub(menu_wait_code(tmp_path, WINDOWS), env)
++    assert env["timeout"] == "30"
++
++
++def test_no_other_system_leaves_the_menu_hidden(tmp_path):
++    assert menu_wait_code(tmp_path) == ""
+ 
+ 
+-def test_a_menu_wait_set_by_hand_is_left_alone():
+-    assert menu_wait_code("10") == ""
++def test_a_menu_that_is_only_printed_does_not_wait_for_input():
++    r = subprocess.run(["sh", str(WAIT)], env={"PATH": "/usr/bin:/bin", "GRUB_TIMEOUT": "0"},
++                       capture_output=True, text=True, check=True, timeout=10)
++    assert r.stdout == ""
++
++
++def test_a_menu_wait_set_by_hand_is_left_alone(tmp_path):
++    assert menu_wait_code(tmp_path, WINDOWS, "10") == ""
+     assert os.access(WAIT, os.X_OK)
+     paths = (GRUB.parent.parent / "debian" / "raye-release-paths").read_text()
+     assert re.search(r"^raye-system\s+release/grub/31_raye_menu_wait\s+etc/grub.d/31_raye_menu_wait\s*$",
+@@ -231,7 +277,7 @@
  def test_picking_another_system_counts_no_try(tmp_path):
      # Windows, twice: Raye never started, so its graphics never failed
      code = ladder_code(tmp_path)
@@ -355,7 +447,7 @@
      for _ in range(4):
          run_grub(code, env)
      assert env.get("raye_gfx_fails", "") == ""
-@@ -240,31 +259,29 @@
+@@ -240,31 +286,29 @@
      assert env["raye_gfx_fails"] == "1" and env["raye_gfx"] == ""
  
  
@@ -406,7 +498,7 @@
  
  
  def ladder_levels(tmp_path, env):
-@@ -280,11 +297,11 @@
+@@ -280,11 +324,11 @@
      # amdgpu.dc=0 on an RX 5700 XT (no display without DC): black for good,
      # boot and update screens included (2026-11-20). Level 1 there only
      # takes the boot screen away; level 2 is nomodeset as before.

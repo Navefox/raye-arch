@@ -1,0 +1,29 @@
+# What a Raye system starts. Arch installs services without turning them on;
+# Ubuntu, which upstream builds on, does it for each of them. systemd reads
+# this at the first start of the live image, and Raye Setup turns the same
+# ones on in the system it installs. "systemctl disable" still turns one off.
+
+# The network, and the scripts of raye-base that follow it.
+enable NetworkManager.service
+enable NetworkManager-dispatcher.service
+enable NetworkManager-wait-online.service
+enable ModemManager.service
+enable bluetooth.service
+enable systemd-resolved.service
+enable systemd-timesyncd.service
+
+# Power, two graphics cards, failing disks, firmware updates.
+enable power-profiles-daemon.service
+enable switcheroo-control.service
+enable smartd.service
+enable fwupd-refresh.timer
+enable systemd-pstore.service
+
+# Only start in a virtual machine of their kind.
+enable vmtoolsd.service
+enable vboxservice.service
+
+# Arch's own list turns this on. NetworkManager looks after the network here,
+# and what waits for it would wait two minutes for a network that this one
+# does not know.
+disable systemd-networkd*
