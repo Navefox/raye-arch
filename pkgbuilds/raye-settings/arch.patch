@@ -1,3 +1,53 @@
+--- a/data/libexec/fingerprint-signin
++++ b/data/libexec/fingerprint-signin
+@@ -6,10 +6,44 @@
+ #
+ #   fingerprint-signin on|off     allow signing in with a finger, or stop
+ #   fingerprint-signin --check    say "on" or "off", change nothing
++#
++# Arch has one file of rules that sign-in, the lock screen and sudo share. The
++# finger is asked for before the password, after the look at whether the account
++# is locked.
+ set -u
++rules=${RAYE_PAM_AUTH:-/etc/pam.d/system-auth}
++module=${RAYE_PAM_MODULE:-/usr/lib/security/pam_fprintd.so}
++line='auth       sufficient                  pam_fprintd.so       max-tries=1 timeout=10'
++
++asks() { grep -qs '^[^#]*pam_fprintd\.so' "$rules"; }
++
++# the new rules are whole before they take the place of the old ones
++replace() {
++    new=$(mktemp "$rules.XXXXXX") || exit 1
++    trap 'rm -f "$new"' EXIT
++    cat > "$new" && grep -q '^auth.*pam_unix\.so' "$new" &&
++        chmod --reference="$rules" "$new" && chown --reference="$rules" "$new" &&
++        sync "$new" && mv -f "$new" "$rules"
++}
++
+ case ${1:-} in
+-on) exec pam-auth-update --package --enable fprintd ;;
+-off) exec pam-auth-update --package --remove fprintd ;;
+---check) if grep -qs pam_fprintd "${RAYE_PAM_AUTH:-/etc/pam.d/common-auth}"; then echo on; else echo off; fi ;;
++on)
++    asks && exit 0
++    [ -e "$module" ] || { echo "fingerprint-signin: fprintd is not installed" >&2; exit 1; }
++    awk -v line="$line" '
++        { rule[NR] = $0 }
++        !first && /^-?auth[ \t]/ { first = NR }
++        !locked && /^auth[ \t].*pam_faillock\.so[ \t]+preauth/ { locked = NR }
++        END {
++            for (i = 1; i <= NR; i++) {
++                if (!locked && i == first) print line
++                print rule[i]
++                if (locked && i == locked) print line
++            }
++        }' "$rules" | replace && asks ;;
++off)
++    asks || exit 0
++    sed '/^[^#]*pam_fprintd\.so/d' "$rules" | replace ;;
++--check) if asks; then echo on; else echo off; fi ;;
+ *) echo "usage: fingerprint-signin on|off|--check" >&2; exit 2 ;;
+ esac
 --- a/data/libexec/snapshot-restore
 +++ b/data/libexec/snapshot-restore
 @@ -6,6 +6,9 @@
@@ -10,7 +60,7 @@
  #
  # Raye's system is the btrfs subvolume @, named in /etc/fstab and on the
  # kernel line. snapper's own rollback changes the default subvolume,
-@@ -80,6 +83,9 @@
+@@ -80,6 +83,9 @@ create)
      say "done $made"
      exit 0
      ;;
@@ -20,7 +70,7 @@
  go-back)
      number=${2:-}
      case $number in
-@@ -89,7 +95,7 @@
+@@ -89,7 +95,7 @@ go-back)
      [ $# -eq 2 ] || { echo "usage: snapshot-restore go-back <number>" >&2; exit 2; }
      ;;
  *)
@@ -29,7 +79,7 @@
      exit 2
      ;;
  esac
-@@ -111,10 +117,95 @@
+@@ -111,10 +117,95 @@ finish() {
  trap finish EXIT
  
  system=$top/$sub
@@ -126,7 +176,7 @@
  before=$top/$sub.raye-before-$stamp
  note "going back to snapshot $number"
  
-@@ -132,6 +223,9 @@
+@@ -132,6 +223,9 @@ if [ -L "$new/system-update" ] && [ "$(readlink "$new/system-update")" = /var/li
      note "snapshot $number had updates waiting for a restart; they will not install"
  fi
  rm -f -- "$new/var/lib/raye-update/offline" "$new/var/lib/raye-update/restore-point"
@@ -136,7 +186,7 @@
  state=$new/var/lib/raye-update/state.json
  if [ -f "$state" ] && [ ! -L "$state" ]; then
      python3 -I - "$state" <<'EOF' || note "could not reset the update state of snapshot $number"
-@@ -151,16 +245,7 @@
+@@ -151,16 +245,7 @@ fi
  
  # Subvolumes inside the system of today (the snapshots themselves, the
  # containers' folders) are not in a snapshot: they move to the new one.
@@ -154,7 +204,7 @@
  moved=
  undo_moves() {
      printf '%s\n' "$moved" | while IFS= read -r inner; do
-@@ -179,6 +264,50 @@
+@@ -179,6 +264,50 @@ while IFS= read -r inner; do
  done <<EOF
  $children
  EOF
@@ -205,7 +255,7 @@
  while IFS= read -r inner; do
      [ -n "$inner" ] || continue
      # the empty folder the snapshot holds in its place
-@@ -187,6 +316,7 @@
+@@ -187,6 +316,7 @@ while IFS= read -r inner; do
      fi
      mkdir -p "$(dirname "$new/$inner")"
      if ! mv -- "$system/$inner" "$new/$inner"; then
@@ -213,7 +263,7 @@
          undo_moves
          fail failed "cannot move $inner"
      fi
-@@ -196,29 +326,32 @@
+@@ -196,29 +326,32 @@ done <<EOF
  $children
  EOF
  
@@ -278,7 +328,7 @@
  #   logs        rotated logs, and journal files archived over 14 days
  #               ago, in /var/log
  #   snapshots   restore points (snapper, config "root"), all but the
-@@ -267,14 +267,14 @@
+@@ -267,14 +267,14 @@ do_downloads() {
  # --- apt ---------------------------------------------------------------
  do_apt() {
      system_ok apt || return 0
@@ -300,7 +350,7 @@
          fi
 --- a/data/libexec/troubleshoot
 +++ b/data/libexec/troubleshoot
-@@ -263,9 +263,10 @@
+@@ -260,9 +260,10 @@ check_update() {
          result update-state ok
      fi
  
@@ -313,7 +363,7 @@
          problem update-packages repair-updates admin
      else
          result update-packages ok
-@@ -342,9 +343,7 @@
+@@ -365,9 +366,7 @@ fix_resume_printers() {
  }
  
  fix_repair_updates() {
@@ -333,7 +383,7 @@
  
  #include <QProcess>
  #include <QRegularExpression>
-@@ -54,7 +55,7 @@
+@@ -54,7 +55,7 @@ DriverUpdates::DriverUpdates(QObject *parent)
  
  bool DriverUpdates::supported() const
  {
@@ -342,7 +392,7 @@
  }
  
  QList<DriverEntry> DriverUpdates::parseDevices(const QString &output)
-@@ -153,6 +154,10 @@
+@@ -162,6 +163,10 @@ QStringList DriverUpdates::packagesOf(const DriverEntry &entry)
      // laptop with two graphics chips
      if (isNvidia(entry.package))
          packages << QStringLiteral("nvidia-settings") << QStringLiteral("nvidia-prime");
@@ -353,7 +403,7 @@
      return packages;
  }
  
-@@ -200,6 +205,9 @@
+@@ -213,6 +218,9 @@ QList<DriverEntry> DriverUpdates::offered(const QList<DriverEntry> &all, const Q
          }
          if (isNvidia(e.package) && installed.contains(e.package))
              nvidiaIn = true;
@@ -363,7 +413,7 @@
      }
  
      QList<DriverEntry> out;
-@@ -279,12 +287,12 @@
+@@ -294,12 +302,12 @@ void DriverUpdates::refresh()
      Q_EMIT checkingChanged();
      // ubuntu-drivers reads the apt cache: a few seconds, so out of the UI
      // thread, and the two lists one after the other
@@ -378,7 +428,7 @@
          m_process = list;
          connect(list, &QProcess::finished, this, [this, list, devicesOut] {
              listed(devicesOut, QString::fromUtf8(list->readAllStandardOutput()));
-@@ -326,12 +334,12 @@
+@@ -341,12 +349,12 @@ void DriverUpdates::readInstalled()
          Q_EMIT checkingChanged();
          return;
      }
@@ -393,6 +443,16 @@
                                  {QStringLiteral("pkgnames"), QStringLiteral("linux-modules-nvidia-")});
          connect(names, &QProcess::finished, this, [this, names, installed] {
              const QStringList available = QString::fromUtf8(names->readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+--- a/src/backends/fingerprint.h
++++ b/src/backends/fingerprint.h
+@@ -70,6 +70,6 @@ private:
+     int m_stagesNeeded = 0;
+ public:
+     // for the tests
+-    QString pamFile = QStringLiteral("/etc/pam.d/common-auth");
++    QString pamFile = QStringLiteral("/etc/pam.d/system-auth");
+     QStringList helper{QStringLiteral("pkexec"), QStringLiteral(RAYE_LIBEXECDIR "/fingerprint-signin")};
+ };
 --- a/src/backends/installedapps.cpp
 +++ b/src/backends/installedapps.cpp
 @@ -1,6 +1,7 @@
@@ -403,7 +463,7 @@
  
  #include <KLocalizedString>
  #include <QCollator>
-@@ -132,9 +133,16 @@
+@@ -132,9 +133,16 @@ QList<InstalledApp> packageApps()
              canonical.insert(p, p);
              asked << p;
          }
@@ -421,7 +481,7 @@
      QHash<QString, QString> owners;
      for (auto it = found.cbegin(); it != found.cend(); ++it)
          owners.insert(canonical.value(it.key(), it.key()), it.value());
-@@ -145,7 +153,7 @@
+@@ -145,7 +153,7 @@ QList<InstalledApp> packageApps()
          packages << a.package;
      packages.removeDuplicates();
      const auto info = InstalledApps::parsePackageInfo(
@@ -430,7 +490,7 @@
              QStringList{QStringLiteral("-W"), QStringLiteral("-f=${binary:Package}\\t${Version}\\t${Installed-Size}\\n")} + packages)
              .toUtf8());
      // what the desktop is made of cannot be removed from here (direct and
-@@ -153,15 +161,15 @@
+@@ -153,15 +161,15 @@ QList<InstalledApp> packageApps()
      QSet<QString> core{QStringLiteral("raye-settings"), QStringLiteral("raye-store"), QStringLiteral("raye-update"),
                         QStringLiteral("raye-desktop"), QStringLiteral("raye-system"), QStringLiteral("raye-release"),
                         QStringLiteral("raye-windows-apps"), QStringLiteral("raye-theme"), QStringLiteral("raye-shell"),
@@ -449,7 +509,7 @@
          {QStringLiteral("depends"), QStringLiteral("--recurse"), QStringLiteral("--no-recommends"),
           QStringLiteral("--no-suggests"), QStringLiteral("--no-conflicts"), QStringLiteral("--no-breaks"),
           QStringLiteral("--no-replaces"), QStringLiteral("--no-enhances"),
-@@ -174,13 +182,10 @@
+@@ -174,13 +182,10 @@ QList<InstalledApp> packageApps()
          a.version = InstalledApps::displayVersion(row.first);
          a.size = row.second;
          a.removable = !core.contains(a.package);
@@ -467,7 +527,7 @@
      }
      return apps;
  }
---- a/src/backends/packagetool.h
+--- /dev/null
 +++ b/src/backends/packagetool.h
 @@ -0,0 +1,13 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
@@ -485,7 +545,7 @@
 +}
 --- a/src/backends/recovery.cpp
 +++ b/src/backends/recovery.cpp
-@@ -449,7 +449,7 @@
+@@ -449,7 +449,7 @@ QVariantList Recovery::parseSnapshots(const QByteArray &json, const QDateTime &n
              title = i18nc("@info restore point", "Daily restore point");
          else if (maker == QLatin1String("manual") && !description.isEmpty())
              title = description;
@@ -494,9 +554,31 @@
              title = i18nc("@info restore point", "Before installing updates or apps");
          else if (description == QLatin1String("timeline"))
              title = i18nc("@info restore point", "Automatic restore point");
+--- a/src/backends/region.cpp
++++ b/src/backends/region.cpp
+@@ -638,7 +638,7 @@ QString KeyboardLayouts::layoutName(const QString &layout, const QString &varian
+ QVariantList KeyboardLayouts::layouts() const
+ {
+     QVariantList list;
+-    const auto pairs = layoutsFrom(m_kxkb, QStringLiteral("/etc/default/keyboard"));
++    const auto pairs = layoutsFrom(m_kxkb, QStringLiteral("/etc/vconsole.conf"));
+     for (const auto &[layout, variant] : pairs) {
+         list << QVariantMap{{QStringLiteral("layout"), layout},
+                             {QStringLiteral("variant"), variant},
+--- a/src/backends/region.h
++++ b/src/backends/region.h
+@@ -162,7 +162,7 @@ public:
+     Q_INVOKABLE void openLayouts();
+ 
+     // the layouts of the files: the user's choice, else the system's
+-    // (XKBLAYOUT of /etc/default/keyboard), else "us"
++    // (XKBLAYOUT of /etc/vconsole.conf), else "us"
+     static QList<QPair<QString, QString>> layoutsFrom(const KSharedConfigPtr &kxkbrc, const QString &systemKeyboardFile);
+     // "fr", "" -> "French"; "fr", "bepo" -> "French (BEPO)" (names from the
+     // XKB rules list, translated when the desktop has the words)
 --- a/src/backends/storage.cpp
 +++ b/src/backends/storage.cpp
-@@ -76,7 +76,7 @@
+@@ -76,7 +76,7 @@ Sources Sources::forThisUser()
      s.flatpak = {QStringLiteral("/var/lib/flatpak"), data + QStringLiteral("/flatpak")};
      s.temporary = {{QStringLiteral("trash"), data + QStringLiteral("/Trash")},
                     {QStringLiteral("thumbnails"), cache + QStringLiteral("/thumbnails")},
@@ -505,7 +587,7 @@
                     {QStringLiteral("logs"), QStringLiteral("/var/log")}};
      return s;
  }
-@@ -272,8 +272,47 @@
+@@ -272,8 +272,47 @@ qint64 directoryUsage(const QString &path, const std::atomic_bool *cancel)
      return total;
  }
  
@@ -555,7 +637,7 @@
      if (!file.open(QIODevice::ReadOnly))
 --- a/src/backends/storage.h
 +++ b/src/backends/storage.h
-@@ -66,8 +66,9 @@
+@@ -66,8 +66,9 @@ struct Sources {
      // (category, folder): documents, pictures, music, videos, downloads, desktop
      QList<QPair<QString, QString>> folders;
      QStringList flatpak; // installations, system and user
@@ -569,7 +651,7 @@
      QHash<QString, QString> temporary;
 --- a/src/backends/windowsimport.cpp
 +++ b/src/backends/windowsimport.cpp
-@@ -732,7 +732,7 @@
+@@ -738,7 +738,7 @@ int WindowsImport::offerAtSignIn()
  {
      // never from the USB stick: Setup is the place to ask there
      QFile cmdline(QStringLiteral("/proc/cmdline"));
@@ -578,3 +660,123 @@
          return 0;
      {
          KConfig config(QStringLiteral("raye-settingsrc"), KConfig::SimpleConfig);
+--- /dev/null
++++ b/src/pacmanlog.h
+@@ -0,0 +1,70 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// The updates in pacman's log, for Raye Update › Update history
++#pragma once
++
++#include <QDateTime>
++#include <QRegularExpression>
++#include <QString>
++#include <QVariantList>
++#include <QVariantMap>
++
++namespace PacmanLog
++{
++// where it is, and how much of its end is read: it is never cut
++inline const QString path = QStringLiteral("/var/log/pacman.log");
++constexpr qint64 enough = 4 << 20;
++
++// "kernel", "driver" or "system", as raye-update sorts a package
++inline QString kindOf(const QString &package)
++{
++    static const QRegularExpression kernel(QStringLiteral("^linux(-raye|-lts|-zen|-hardened|-rt)?(-headers)?$"));
++    static const QRegularExpression driver(
++        QStringLiteral("^((lib32-)?nvidia-|(linux-)?raye-nvidia|linux-raye-broadcom|linux-firmware|.*-ucode$|.*-dkms$)"));
++    if (kernel.match(package).hasMatch())
++        return QStringLiteral("kernel");
++    if (driver.match(package).hasMatch())
++        return QStringLiteral("driver");
++    return QStringLiteral("system");
++}
++
++// One entry for each time packages were updated, newest first, at most
++// `limit` of them. Programs installed by hand are left out.
++//   [2026-12-26T10:00:00+0100] [ALPM] transaction started
++//   [2026-12-26T10:00:01+0100] [ALPM] upgraded firefox (140.0-1 -> 141.0-1)
++inline QVariantList history(const QByteArray &log, int limit = 60)
++{
++    static const QRegularExpression step(
++        QStringLiteral("^\\[([^\\]]+)\\] \\[ALPM\\] (?:(transaction) started|upgraded (\\S+) \\((\\S+) -> (\\S+)\\))$"));
++    QVariantList entries;
++    QVariantList packages;
++    qint64 time = 0;
++    bool whole = false; // the first one may have lost its start
++    const auto close = [&] {
++        if (!packages.isEmpty())
++            entries.prepend(QVariantMap{{QStringLiteral("time"), time}, {QStringLiteral("packages"), packages}});
++        packages.clear();
++    };
++    for (const QByteArray &raw : log.split('\n')) {
++        if (!raw.contains("[ALPM] "))
++            continue;
++        const auto m = step.match(QString::fromUtf8(raw));
++        if (!m.hasMatch())
++            continue;
++        if (!m.captured(2).isEmpty()) {
++            close();
++            const QDateTime when = QDateTime::fromString(m.captured(1), Qt::ISODate);
++            time = when.isValid() ? when.toSecsSinceEpoch() : 0;
++            whole = true;
++        } else if (whole) {
++            packages.append(QVariantMap{{QStringLiteral("name"), m.captured(3)},
++                                        {QStringLiteral("from"), m.captured(4)},
++                                        {QStringLiteral("to"), m.captured(5)},
++                                        {QStringLiteral("kind"), kindOf(m.captured(3))}});
++        }
++    }
++    close();
++    if (entries.size() > limit)
++        entries.erase(entries.begin() + limit, entries.end());
++    return entries;
++}
++}
+--- a/src/updatestatus.cpp
++++ b/src/updatestatus.cpp
+@@ -470,7 +470,7 @@ void UpdateStatus::reload()
+     m_rebootRequired = QFile::exists(m_rebootRequiredPath);
+     followCheck();
+     Q_EMIT changed();
+-    // an install that just ended has written to apt's log
++    // an install that just ended has written to pacman's log
+     const qint64 stamp = qint64(m_lastInstall.value(QStringLiteral("time")).toDouble());
+     if (stamp != m_historyStamp) {
+         m_historyStamp = stamp;
+@@ -490,8 +490,13 @@ void UpdateStatus::reloadHistory()
+ {
+     m_historyLoaded = true;
+     QFile f(m_historyPath);
+-    m_history = f.open(QIODevice::ReadOnly) ? parseAptHistory(f.readAll()) : QVariantList();
+-    // firmware is not in apt's log: the last install says how many devices
++    m_history.clear();
++    if (f.open(QIODevice::ReadOnly)) {
++        if (f.size() > PacmanLog::enough)
++            f.seek(f.size() - PacmanLog::enough);
++        m_history = PacmanLog::history(f.readAll());
++    }
++    // firmware is not in pacman's log: the last install says how many devices
+     const int devices = m_lastInstall.value(QStringLiteral("firmware")).toInt();
+     if (devices > 0) {
+         const qint64 when = qint64(m_lastInstall.value(QStringLiteral("time")).toDouble());
+--- a/src/updatestatus.h
++++ b/src/updatestatus.h
+@@ -4,6 +4,8 @@
+ // resume.
+ #pragma once
+ 
++#include "pacmanlog.h"
++
+ #include <QFileSystemWatcher>
+ #include <QJsonObject>
+ #include <QObject>
+@@ -242,7 +244,7 @@ private:
+     QString m_liveProgressMessage;
+     QVariantMap m_lastSnapshot;
+     QString m_rebootRequiredPath = QStringLiteral("/run/reboot-required");
+-    QString m_historyPath = QStringLiteral("/var/log/apt/history.log");
++    QString m_historyPath = PacmanLog::path;
+     QString m_insiderPath = QStringLiteral("/etc/apt/sources.list.d/raye-insider.sources");
+     QString m_channel = QStringLiteral("stable");
+     bool m_channelBusy = false;

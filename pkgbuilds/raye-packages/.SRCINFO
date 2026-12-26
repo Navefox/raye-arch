@@ -1,7 +1,7 @@
 pkgbase = raye-packages
 	pkgdesc = Tells Raye's programs about the installed packages
-	pkgver = 1.0
-	pkgrel = 2
+	pkgver = 1.1
+	pkgrel = 1
 	url = https://github.com/Raye-Linux/raye-arch
 	arch = any
 	license = GPL-3.0-or-later
@@ -11,7 +11,7 @@ pkgbase = raye-packages
 	depends = python
 	source = raye_packages.py
 	source = test_raye_packages.py
-	sha256sums = 4e3ee1cccf913873b842144f1b591ef19fee9b9756889c16e5fc465f90df2dc9
-	sha256sums = 6acd9dd1a8e19f3dd45f68202ef6abd6200ccdd6c65bbb16ecbcfec067152fbc
+	sha256sums = e3bea7c31b0bfa7263c6e68fb8e75db22f8be1a8ad63b86e8ef608e6c0483568
+	sha256sums = 9c117f7e99b3aa00f82313b422e24db1da39482cb8032b24b32fa5204df28b79
 
 pkgname = raye-packages

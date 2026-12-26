@@ -73,6 +73,20 @@ def test_a_package_that_is_not_here(world):
     assert world.ask("dpkg-query", "-W", "-f=${db:Status-Abbrev}", "viewer").stdout == "ii "
 
 
+def test_names_can_be_a_pattern(world):
+    r = world.ask("dpkg-query", "-W", "-f", "${Status} ${Package}\\n", "*jack*", "jack2", "qt6-base")
+    assert r.stdout.splitlines() == [f"install ok installed {n}" for n in ("jack2", "pipewire-jack", "qt6-base")]
+    assert r.returncode == 0
+    r = world.ask("dpkg-query", "-W", "-f=${db:Status-Abbrev} ${Package}\\n", "nvidia-driver-*", "glibc")
+    assert (r.stdout, r.returncode) == ("ii  glibc\n", 1)
+    assert "no packages found matching nvidia-driver-*" in r.stderr
+
+
+def test_nothing_says_that_a_package_is_essential(world):
+    r = world.ask("dpkg-query", "-W", "-f=${db:Status-Status}\t${Essential}\t${Priority}", "glibc")
+    assert r.stdout == "installed\t\t"
+
+
 def test_all_packages_with_what_they_need(world):
     r = world.ask("dpkg-query", "-W", "-f", "${Package}\\t${db:Status-Abbrev}\\t${Pre-Depends}\\t${Depends}\\t"
                   "${Recommends}\\t${Provides}\\n")
@@ -136,6 +150,11 @@ def test_who_made_it(world, packager, validation, want):
 
 def test_a_file_of_no_package_has_no_maker(world):
     assert world.ask("raye-packages", "publisher", "/tmp/setup").returncode == 1
+
+
+def test_there_are_no_driver_packages_of_ubuntu(world):
+    r = world.ask("apt-cache", "pkgnames", "linux-modules-nvidia-")
+    assert (r.stdout, r.stderr, r.returncode) == ("", "", 0)
 
 
 def card(slot, maker, model, kind="VGA compatible controller [0300]"):

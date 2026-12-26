@@ -16,9 +16,12 @@ the answers come from pacman's own files, in the form those programs read:
                                           driver for, and the drivers
   raye-packages publisher FILE            who made it; nothing when unknown
 
+A NAME can be a pattern, such as 'linux-raye*'.
+
 It only reads, and anyone may run it. RAYE_PACKAGES_ROOT stands for / in the
 tests.
 """
+import fnmatch
 import os
 import re
 import subprocess
@@ -221,6 +224,8 @@ def _field(package, name):
         return package.first("ARCH")
     if name == "Installed-Size":  # KiB
         return str((int(package.first("SIZE") or 0) + 1023) // 1024)
+    if name == "Status":
+        return "install ok installed"
     if name == "db:Status-Status":
         return "installed"
     if name == "db:Status-Abbrev":
@@ -265,9 +270,9 @@ def dpkg_query(args):
         return status
     chosen = []
     for name in names:
-        if name in packages:
-            chosen.append(packages[name])
-        else:
+        found = [name] if name in packages else fnmatch.filter(packages, name)
+        chosen += [packages[p] for p in found if packages[p] not in chosen]
+        if not found:
             print(f"dpkg-query: no packages found matching {name}", file=sys.stderr)
             status = 1
     if action == "-L":
@@ -284,6 +289,8 @@ def dpkg_query(args):
 
 
 def apt_cache(args):
+    if args[:1] == ["pkgnames"]:
+        return 0            # no names of Ubuntu's to choose from
     if not args or args[0] != "depends":
         return 100
     names = [a for a in args[1:] if not a.startswith("-")]
@@ -328,8 +335,10 @@ def _ask(*command):
 
 def ubuntu_drivers(args):
     """NVIDIA's driver, for the cards it runs: the ones raye-drivers (raye-base)
-    installs it for by itself. All other drivers are part of the kernel. Two
-    cards of one kind are named once."""
+    installs it for by itself. Its modules are the open ones, which every such
+    card takes, so nothing here says which cards take no others ("modalias").
+    All other drivers are part of the kernel. Two cards of one kind are named
+    once."""
     if args[:1] != ["devices"]:
         return 0            # "list": no driver has packages of modules to choose
     seen = set()

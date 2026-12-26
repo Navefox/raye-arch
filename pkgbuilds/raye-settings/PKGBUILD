@@ -2,13 +2,13 @@
 # Maintainer: whozach <354028294+whozach@users.noreply.github.com>
 
 pkgname=raye-settings
-pkgver=2.0.r188.g54a270c
-pkgrel=9
+pkgver=2.0.r382.g7ab074d
+pkgrel=1
 pkgdesc="Raye Settings: the settings app of the Raye desktop"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/settings"
 license=('GPL-3.0-or-later')
-depends=('bluez-qt' 'flatpak' 'kcmutils' 'kconfig' 'kcoreaddons' 'kdbusaddons' 'ki18n' 'kio'
+depends=('bluez-qt' 'flatpak' 'karchive' 'kcmutils' 'kconfig' 'kcoreaddons' 'kdbusaddons' 'ki18n' 'kio'
          'kirigami' 'knotifications' 'kwindowsystem' 'layer-shell-qt' 'libkscreen'
          'networkmanager-qt' 'packagekit-qt6' 'pulseaudio-qt' 'python' 'qt6-base'
          'qt6-declarative' 'qt6-multimedia' 'raye-packages' 'raye-style' 'solid')
@@ -16,7 +16,7 @@ optdepends=('raye-account: sign in to a Raye account and sync settings')
 makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja')
 checkdepends=('procps-ng' 'python-pytest')
 install=raye-settings.install
-_commit=54a270cc06d217185423a2fba04594ffe387d14c
+_commit=7ab074d27f87740f61d3ef42fa4630635c03858c
 source=("$pkgname::git+https://github.com/Raye-Linux/settings.git#commit=$_commit"
         'arch.patch'
         'raye-settings-commands'
@@ -24,18 +24,22 @@ source=("$pkgname::git+https://github.com/Raye-Linux/settings.git#commit=$_commi
         'raye-go-back-finish.service'
         'raye-repair.py'
         'test-commands.sh'
+        'test-fingerprint.sh'
         'test-go-back.sh'
         'test-package-files.sh'
+        'test-update-history.cpp'
         'test_raye_repair.py')
 sha256sums=('SKIP'
-            'df5ca1d1cbbbeed32e3a027187baf5933c6a1af05aace5aaae3c4a9fd3cc132a'
+            '9580b55526b6419c540cd606848db5dc8a3b8544195631aed06c3b7ade15ea2b'
             'b7f138d4f41d8f70359effb97c914df91deb78c3be400726f739f85d59d10775'
             'cb8f0d0fbc07f476493dc671bd51c7667ce2532977ae952b8cbc655ab96d3ad9'
             '3d90d426a741d75ed07558391cbe5699571b3aa9d361636be5312a4f32431020'
             'bbcdf14bdb1b4896e53763304ea87135966c02c0c4bc7da5b5362b2231c3037b'
             '7df09c6cb45d88822c66535ff7c213423344e4ae4cd34a9c53ac5ad4eaee2592'
+            '468bd420a0d4a76677642a35ba66224a04586fb12e45758b305eda12e2850374'
             '89605f1c9d3af3a5c246ce1c9c2bf44f6c5ed0a704ea864fdab0d0e48239ffb9'
             '4a46ff0bd3ebc3df17539d0a93a03da98d181746828ca602fe12ef09d21548fd'
+            'e5e1bc52881dd10c25590f44ae73ca6218d99c5b43aa04e41556ab1507362d63'
             '512425a67445c91d0775f904098746c51edc9d6e4a2e169b7e72ecb13baeae2a')
 
 pkgver() {
@@ -48,7 +52,8 @@ prepare() {
   # can lose its power at any moment. Points pacman made have their plain name
   # in the list. The live image is known by mkarchiso's word on the kernel's
   # command line. The list of apps, their sizes, the drivers, the clean-up and the look for
-  # a broken update read what pacman keeps, not dpkg.
+  # a broken update read what pacman keeps, not dpkg; so does the update
+  # history. Signing in with a finger changes Arch's own sign-in rules.
   patch -d "$pkgname" -p1 -i "$srcdir/arch.patch"
 
   # The system on the About page is Raye Arch and made from Arch Linux, in every
@@ -62,6 +67,7 @@ prepare() {
   # use. Every Raye package installs them in /usr/lib/raye and looks there.
   grep -rIlZ --exclude-dir=.git '/usr/libexec/raye' "$pkgname" |
     xargs -0r sed -i 's|/usr/libexec/raye|/usr/lib/raye/raye|g'
+  sed -i 's|"/usr/libexec"|"/usr/lib/raye"|' "$pkgname"/src/backends/app{earance,icons}.cpp
   find "$pkgname" -name CMakeLists.txt -exec sed -i \
     -e 's|\(PREFIX}/\)libexec|\1lib/raye|g' \
     -e 's|\(DESTINATION \)libexec|\1lib/raye|g' \
@@ -78,11 +84,14 @@ build() {
 
 check() {
   bash test-commands.sh ./raye-settings-commands "$pkgname/data"
+  bash test-fingerprint.sh "$pkgname/data/libexec/fingerprint-signin"
   bash test-go-back.sh "$pkgname/data/libexec/snapshot-restore"
   bash test-package-files.sh "$pkgname/data/libexec"
   python -m pytest -q -p no:cacheprovider test_raye_repair.py
+  g++ -std=c++20 -fPIC -I"$pkgname/src" test-update-history.cpp -o test-update-history \
+    $(pkg-config --cflags --libs Qt6Core)
+  ./test-update-history
 }
-
 
 package() {
   DESTDIR="$pkgdir" cmake --install build
@@ -102,6 +111,16 @@ package() {
   install -Dm644 -t "$pkgdir/usr/lib/systemd/system" raye-go-back-finish.service
   install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
   ln -s ../raye-go-back-finish.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/"
+
+  # The offer of Files from Windows, only on a PC with a Windows disk.
+  install -Dm644 "$pkgname/data/autostart/only-with-windows.conf" \
+    "$pkgdir/usr/lib/systemd/user/app-org.raye.settings.windows\\x2dimport@autostart.service.d/only-with-windows.conf"
+
+  # Upstream opens Plasma on X11 when Plasma on Wayland cannot start. Arch's
+  # Plasma here has no X11 session, and there is no pam-auth-update to ask.
+  rm "$pkgdir"/usr/lib/raye/raye-settings/session-guard{,-script}
+  rm "$pkgdir/etc/xdg/autostart/org.raye.settings.session-fallback.desktop"
+  rm -r "$pkgdir/usr/share/pam-configs" "$pkgdir/usr/lib/systemd/user/plasma-kwin_wayland.service.d"
 
   # Nothing may be left in the folder Arch does not use.
   [[ ! -e $pkgdir/usr/libexec && ! -e $pkgdir/usr/lib/libexec ]]
