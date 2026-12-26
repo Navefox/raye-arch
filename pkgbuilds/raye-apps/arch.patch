@@ -96,3 +96,34 @@
          // straight to the file, never opened: still read only
          r.select(r.indexOfPath("HKEY_LOCAL_MACHINE\\Defaults\\kwinrc"));
          QVERIFY(!r.currentWritable());
+diff --git a/taskmanager/src/PerformancePage.qml b/taskmanager/src/PerformancePage.qml
+index 07073e1..f555122 100644
+--- a/taskmanager/src/PerformancePage.qml
++++ b/taskmanager/src/PerformancePage.qml
+@@ -135,9 +135,13 @@ Item {
+                             required property var device
+                             key: device.key
+                             title: page.adapterTitle(device)
+-                            detail: device.name + "\n" + (device.connected
++                            detail: device.name
++                            // too long for one line in some languages: what is
++                            // received then goes below what is sent
++                            reading: device.connected
+                                     ? i18nc("@info sent and received", "S: %1  R: %2", Fmt.bits(device.sent), Fmt.bits(device.received))
+-                                    : i18nc("@info:status a network adapter", "Not connected"))
++                                      .split("  ").map(part => part.replace(/ /g, "\u00a0")).join("  ")
++                                    : i18nc("@info:status a network adapter", "Not connected")
+                             values: device.history
+                             maximum: Math.max(1e5, ...device.history) * 1.2
+                             tint: page.netColor
+@@ -473,6 +477,10 @@ Item {
+                     font: Tokens.caption
+                 }
+                 QQC2.Label {
++                    Layout.fillWidth: true
++                    wrapMode: Text.WordWrap
++                    maximumLineCount: 2
++                    elide: Text.ElideRight
+                     visible: text.length > 0
+                     text: tile.reading
+                     color: Tokens.textSecondary

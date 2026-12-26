@@ -1,10 +1,12 @@
 pkgbase = raye-apps
 	pkgdesc = Raye's small desktop apps
-	pkgver = 1.0.6.r65.gb1a1044
-	pkgrel = 5
+	pkgver = 1.1.0.dev4.r97.g945cf25
+	pkgrel = 1
 	url = https://github.com/Raye-Linux/apps
 	arch = x86_64
 	license = GPL-3.0-or-later AND LGPL-2.1-or-later AND CC0-1.0
+	checkdepends = glibc-locales
+	checkdepends = inter-font
 	makedepends = cmake
 	makedepends = extra-cmake-modules
 	makedepends = git
@@ -19,22 +21,29 @@ pkgbase = raye-apps
 	depends = kguiaddons
 	depends = ki18n
 	depends = kio
+	depends = kirigami
+	depends = kitemmodels
 	depends = knotifications
+	depends = kpipewire
 	depends = kservice
 	depends = kstatusnotifieritem
 	depends = kwayland
 	depends = kwindowsystem
+	depends = plasma-workspace
+	depends = qt6-5compat
 	depends = qt6-base
 	depends = qt6-declarative
 	depends = qt6-multimedia
 	depends = qt6-wayland
 	depends = raye-style
+	depends = sane
 	depends = wayland
-	source = raye-apps::git+https://github.com/Raye-Linux/apps.git#commit=b1a1044bc218a60adc1bf584b9150f12bf6b24ce
+	depends = xdg-desktop-portal-kde
+	source = raye-apps::git+https://github.com/Raye-Linux/apps.git#commit=945cf25935212f3af4f628a9974c46ea944f6d4e
 	source = arch.patch
 	source = raye-app-names.hook
 	sha256sums = SKIP
-	sha256sums = 0561ed2e264c1e65e2cf5e2e07072c223e61d1197aadde9dc7516e8912a46a6b
+	sha256sums = d33e23755049466ca92b0c2d81a6c7a15f4436ab572c8168922e383ac299414b
 	sha256sums = b8b8e7a91399df48361e06a446971c0a172c3d30ca6baa2c432b7ebd9d98025c
 
 pkgname = raye-apps

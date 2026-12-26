@@ -6,22 +6,25 @@
 # the desktop portal and the names given to the stock apps.
 
 pkgname=raye-apps
-pkgver=1.0.6.r65.gb1a1044
-pkgrel=5
+pkgver=1.1.0.dev4.r97.g945cf25
+pkgrel=1
 pkgdesc="Raye's small desktop apps"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/apps"
 license=('GPL-3.0-or-later AND LGPL-2.1-or-later AND CC0-1.0')
 depends=('dconf' 'kconfig' 'kcoreaddons' 'kcrash' 'kdbusaddons' 'kguiaddons' 'ki18n' 'kio'
-         'knotifications' 'kservice' 'kstatusnotifieritem' 'kwayland' 'kwindowsystem' 'qt6-base'
-         'qt6-declarative' 'qt6-multimedia' 'qt6-wayland' 'raye-style' 'wayland')
+         'kirigami' 'kitemmodels' 'knotifications' 'kpipewire' 'kservice' 'kstatusnotifieritem'
+         'kwayland' 'kwindowsystem' 'plasma-workspace' 'qt6-5compat' 'qt6-base'
+         'qt6-declarative' 'qt6-multimedia' 'qt6-wayland' 'raye-style' 'sane' 'wayland'
+         'xdg-desktop-portal-kde')
 makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja' 'plasma-wayland-protocols' 'python')
-_commit=b1a1044bc218a60adc1bf584b9150f12bf6b24ce
+checkdepends=('glibc-locales' 'inter-font')
+_commit=945cf25935212f3af4f628a9974c46ea944f6d4e
 source=("$pkgname::git+https://github.com/Raye-Linux/apps.git#commit=$_commit"
         'arch.patch'
         'raye-app-names.hook')
 sha256sums=('SKIP'
-            '0561ed2e264c1e65e2cf5e2e07072c223e61d1197aadde9dc7516e8912a46a6b'
+            'd33e23755049466ca92b0c2d81a6c7a15f4436ab572c8168922e383ac299414b'
             'b8b8e7a91399df48361e06a446971c0a172c3d30ca6baa2c432b7ebd9d98025c')
 
 pkgver() {
@@ -34,25 +37,46 @@ pkgver() {
 prepare() {
   # The Registry Editor leaves the files of packages alone; pacman knows them.
   # Developer and test tools that Arch does not pack apart stay out of the menu.
+  # The speeds of a network card stay inside their tile in every language.
   patch -d "$pkgname" -p1 -i "$srcdir/arch.patch"
 
   # Upstream keeps its helper programs in /usr/libexec, which Arch does not
   # use. Every Raye package installs them in /usr/lib/raye and looks there.
-  grep -rIlZ --exclude-dir=.git '/usr/libexec/raye' "$pkgname" |
+  grep -rIlZ --exclude-dir=.git --exclude=test_packaging.cmake '/usr/libexec/raye' "$pkgname" |
     xargs -0r sed -i 's|/usr/libexec/raye|/usr/lib/raye/raye|g'
   find "$pkgname" -name CMakeLists.txt -exec sed -i \
     -e 's|\(PREFIX}/\)libexec|\1lib/raye|g' \
     -e 's|\(DESTINATION \)libexec|\1lib/raye|g' \
     -e 's|\(REQUIRES \)libexec|\1lib/raye|g' {} +
+  sed -i 's|DESTINATION libexec|DESTINATION lib/raye|' "$pkgname/graphics/tests/test_files.py"
+
+  # This list takes the place of Plasma's. The notifications of Flatpak apps
+  # have a program of their own in Plasma 6.8, which upstream's Plasma has not.
+  sed -i 's/^org\.freedesktop\.impl\.portal\.Secret=kwallet$/&\norg.freedesktop.impl.portal.Notification=plasmanotify/' \
+    "$pkgname/portal/config/kde-portals.conf"
+  grep -q '^org.freedesktop.impl.portal.Notification=plasmanotify$' "$pkgname/portal/config/kde-portals.conf"
+
+  # _exit() is in there. Ubuntu's Qt brings it along, Arch's does not.
+  sed -i '0,/^#include </s//#include <unistd.h>\n&/' "$pkgname/tests/textfit_probe.cpp"
 }
 
 build() {
+  # The tests are linked without link-time optimisation, which needs object
+  # files that hold the finished code as well.
+  CXXFLAGS+=' -ffat-lto-objects'
   cmake -S "$pkgname" -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=None \
     -DCMAKE_INSTALL_PREFIX=/usr \
     -DKDE_INSTALL_LIBEXECDIR=lib/raye \
-    -DBUILD_TESTING=OFF
+    -DBUILD_TESTING=ON
   cmake --build build
+}
+
+check() {
+  # Qt on Arch writes its messages to the journal, where a failed test loses them.
+  # The test of the widths looks for Raye's controls where Debian has them.
+  QT_FORCE_STDERR_LOGGING=1 RAYE_THEME_QML_DIR=/usr/lib/qt6/qml \
+    ctest --test-dir build --output-on-failure --no-tests=error -j "$(nproc)"
 }
 
 package() {
@@ -63,6 +87,9 @@ package() {
   # time a package changes the list of apps.
   install -Dm644 "$srcdir/raye-app-names.hook" \
     "$pkgdir/usr/share/libalpm/hooks/raye-app-names.hook"
+
+  # Every language of the source is in the package.
+  (cd "$pkgname" && python -I -B tests/check_built_languages.py "$pkgdir")
 
   # Nothing may be left in the folder Arch does not use.
   [[ ! -e $pkgdir/usr/libexec && ! -e $pkgdir/usr/lib/libexec ]]
