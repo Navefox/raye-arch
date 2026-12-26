@@ -1,0 +1,135 @@
+The effect interface of KWin 6.8: painting reports whether it worked, time comes
+from a clock KWin keeps, and rectangles are KWin's own type.
+
+--- a/kwin/launchfeedback/launchfeedback.cpp
++++ b/kwin/launchfeedback/launchfeedback.cpp
+@@ -1,7 +1,6 @@
+ #include "launchfeedback.h"
+ 
+ #include <core/output.h>
+-#include <core/pixelgrid.h>
+ #include <core/rendertarget.h>
+ #include <core/renderviewport.h>
+ #include <effect/effecthandler.h>
+@@ -133,7 +132,7 @@
+     m_active = true;
+     m_frame = 0;
+     m_elapsed = 0;
+-    m_last = std::chrono::milliseconds::zero();
++    m_clock.reset();
+     m_geometry = geometry();
+     effects->addRepaint(m_geometry);
+ }
+@@ -149,46 +148,45 @@
+     m_textures.clear();
+ }
+ 
+-QRect LaunchFeedbackEffect::geometry() const
++Rect LaunchFeedbackEffect::geometry() const
+ {
+     const QPointF topLeft = effects->cursorPos() - m_ring.hotspot;
+-    return QRectF(topLeft, QSizeF(m_ring.size, m_ring.size)).toAlignedRect();
++    return RectF(topLeft, QSizeF(m_ring.size, m_ring.size)).roundedOut();
+ }
+ 
+-void LaunchFeedbackEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseconds presentTime)
++void LaunchFeedbackEffect::prePaintScreen(ScreenPrePaintData &data)
+ {
+     if (m_active && effects->isCursorHidden()) {
+         stop();
+     }
+     if (m_active) {
+-        if (m_last.count()) {
+-            m_elapsed += int((presentTime - m_last).count());
+-        }
+-        m_last = presentTime;
++        m_elapsed += int(m_clock.tick(data.view).count());
+         while (m_elapsed >= m_ring.delays.value(m_frame, 40)) {
+             m_elapsed -= m_ring.delays.value(m_frame, 40);
+             m_frame = (m_frame + 1) % int(m_textures.size());
+         }
+-        const QRect now = geometry();
+-        data.paint = data.paint.united(Rect(m_geometry)).united(Rect(now));
++        const Rect now = geometry();
++        data.paint = data.paint.united(m_geometry).united(now);
+         m_geometry = now;
+     }
+-    effects->prePaintScreen(data, presentTime);
++    effects->prePaintScreen(data);
+ }
+ 
+-void LaunchFeedbackEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask,
++bool LaunchFeedbackEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask,
+                                        const Region &deviceRegion, LogicalOutput *screen)
+ {
+-    effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
++    if (!effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen)) {
++        return false;
++    }
+     if (!m_active || m_textures.empty()) {
+-        return;
++        return true;
+     }
+     GLTexture *texture = m_textures[m_frame].get();
+     glEnable(GL_BLEND);
+     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); // the frames are premultiplied
+     GLShader *shader = ShaderManager::instance()->pushShader(ShaderTrait::MapTexture | ShaderTrait::TransformColorspace);
+     const QPointF topLeft = effects->cursorPos() - m_ring.hotspot;
+-    const QRectF pixels = snapToPixelGridF(scaledRect(QRectF(topLeft, QSizeF(m_ring.size, m_ring.size)), viewport.scale()));
++    const RectF pixels = RectF(topLeft, QSizeF(m_ring.size, m_ring.size)).scaled(viewport.scale()).rounded();
+     QMatrix4x4 mvp = viewport.projectionMatrix();
+     mvp.translate(pixels.x(), pixels.y());
+     shader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, mvp);
+@@ -196,6 +194,7 @@
+     texture->render(pixels.size());
+     ShaderManager::instance()->popShader();
+     glDisable(GL_BLEND);
++    return true;
+ }
+ 
+ void LaunchFeedbackEffect::postPaintScreen()
+--- a/kwin/launchfeedback/launchfeedback.h
++++ b/kwin/launchfeedback/launchfeedback.h
+@@ -2,7 +2,9 @@
+ 
+ #include "ringframes.h"
+ 
++#include <core/rect.h>
+ #include <effect/effect.h>
++#include <effect/timeline.h>
+ 
+ #include <KConfigWatcher>
+ #include <QHash>
+@@ -25,9 +27,9 @@
+     ~LaunchFeedbackEffect() override;
+ 
+     void reconfigure(ReconfigureFlags flags) override;
+-    void prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseconds presentTime) override;
+-    void paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask,
+-                     const Region &deviceRegion, LogicalOutput *screen) override;
++    void prePaintScreen(ScreenPrePaintData &data) override;
++    [[nodiscard]] bool paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask,
++                                   const Region &deviceRegion, LogicalOutput *screen) override;
+     void postPaintScreen() override;
+     bool isActive() const override;
+     int requestedEffectChainPosition() const override
+@@ -42,7 +44,7 @@
+     void removed(const QString &id);
+     void start();
+     void stop();
+-    QRect geometry() const;
++    Rect geometry() const;
+ 
+     QHash<QString, std::shared_ptr<QTimer>> m_startups;
+     KConfigWatcher::Ptr m_config;
+@@ -53,8 +55,8 @@
+     bool m_splash = false;
+     int m_frame = 0;
+     int m_elapsed = 0;
+-    std::chrono::milliseconds m_last{0};
+-    QRect m_geometry;
++    AnimationClock m_clock;
++    Rect m_geometry;
+ };
+ 
+ } // namespace KWin

@@ -1,0 +1,13 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/lib/qt6/qml/org/kde/plasma/workspace/osd/*
+Target = usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/*
+Target = usr/share/raye/shell/osd/*
+Target = usr/share/raye/shell/lockscreen/*
+
+[Action]
+Description = Putting Raye's lock screen and volume display in place...
+When = PostTransaction
+Exec = /usr/lib/raye/raye-stock-files put

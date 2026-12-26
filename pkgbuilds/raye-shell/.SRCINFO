@@ -1,16 +1,19 @@
 pkgbase = raye-shell
-	pkgdesc = Raye taskbar, Start menu and quick settings for Plasma
+	pkgdesc = Raye taskbar, Start menu, quick settings and lock screen for Plasma
 	pkgver = 1.0.30.r207.g18a7a98
-	pkgrel = 2
+	pkgrel = 3
 	url = https://github.com/Raye-Linux/theme
+	install = raye-shell.install
 	arch = x86_64
 	license = GPL-3.0-or-later
+	checkdepends = plasma-desktop
 	makedepends = cmake
 	makedepends = extra-cmake-modules
 	makedepends = git
 	makedepends = ninja
 	makedepends = plasma-wayland-protocols
 	makedepends = qt6-svg
+	makedepends = vulkan-headers
 	depends = bluez-qt
 	depends = kconfig
 	depends = kcoreaddons
@@ -30,6 +33,14 @@ pkgbase = raye-shell
 	depends = qt6-declarative
 	depends = raye-style
 	source = raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=18a7a9820d635df6eff5ee88123afcc9a1e17e8e
+	source = raye-stock-files
+	source = raye-stock-files.hook
+	source = test-stock-files.sh
+	source = launch-ring-kwin-6.8.patch
 	sha256sums = SKIP
+	sha256sums = 7fccb4ed0d7ed850af0a566f19966ec2202196d9cdab4ad889df776171ce7127
+	sha256sums = 0f5cd6b5af6c6c59ed10c0cb88f2bd6e2fd49349673522ddc59885d0c410b09e
+	sha256sums = 23358f8bb356fd8a6bce23337ba69add15e6234e8e7fa4537d350e17b0c67c5e
+	sha256sums = 9ea8a7d5e869289b4c47e4d45c74cfdc7ae62513961149c9fe88b829337184de
 
 pkgname = raye-shell

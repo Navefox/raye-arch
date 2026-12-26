@@ -1,0 +1,103 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Raye's lock screen and its volume and brightness display take the place of
+# Plasma's. Plasma loads both by the name of a file, and pacman lets one
+# package own a file, so after each install or update a copy of Raye's goes
+# there and Plasma's stays beside it as <name>.plasma.
+#
+#   raye-stock-files put    Raye's in place (run by a pacman hook)
+#   raye-stock-files back   Plasma's again (before raye-shell is removed)
+#
+# Plasma changes what it asks of these files now and then. When its own file
+# has a property or a signal Raye's does not know, Plasma's stays in use.
+#
+# RAYE_STOCK_ROOT stands for / in the tests.
+set -u
+
+root=${RAYE_STOCK_ROOT:-}
+raye=$root/usr/share/raye/shell
+osd=$root/usr/lib/qt6/qml/org/kde/plasma/workspace/osd
+lock=$root/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen
+# the checksums of the copies put in place, to tell them from a new Plasma's
+placed=$root/var/lib/raye/stock-files
+
+sum() { sha256sum < "$1" | cut -d ' ' -f 1; }
+
+is_raye() { # Raye's file, the one in Plasma's folder: this version's or an older one
+    cmp -s "$1" "$2" || grep -qsx "$(sum "$2")" "$placed"
+}
+
+names() { # the properties and signals a QML file declares
+    sed -nE -e 's/^[[:space:]]*((readonly|required|default)[[:space:]]+)*property[[:space:]]+[^[:space:]]+[[:space:]]+([A-Za-z0-9_]+).*/\3/p' \
+        -e 's/^[[:space:]]*signal[[:space:]]+([A-Za-z0-9_]+).*/\1/p' "$1" | sort -u
+}
+
+fits() { # Raye's file, Plasma's
+    case $1 in *.qml) ;; *) return 0 ;; esac
+    known=$(names "$1")
+    for name in $(names "$2"); do
+        printf '%s\n' "$known" | grep -qx "$name" || return 1
+    done
+}
+
+give_back() { # Plasma's folder, files
+    folder=$1
+    shift
+    for f in "$@"; do
+        [ -e "$folder/$f.plasma" ] && mv -f -- "$folder/$f.plasma" "$folder/$f"
+    done
+    return 0
+}
+
+put() { # Raye's folder, Plasma's folder, what it is, files
+    from=$1 to=$2 what=$3
+    shift 3
+    for f in "$@"; do
+        [ -e "$from/$f" ] || return 0
+        if [ ! -e "$to/$f" ]; then
+            # Plasma's package is gone: so is the reason for what was kept
+            for f in "$@"; do rm -f -- "$to/$f.plasma"; done
+            return 0
+        fi
+    done
+    for f in "$@"; do
+        stock=$to/$f
+        if is_raye "$from/$f" "$stock"; then stock=$stock.plasma; fi
+        [ -e "$stock" ] || continue
+        if ! fits "$from/$f" "$stock"; then
+            echo "raye-stock-files: this Plasma needs its own $what" >&2
+            for f in "$@"; do
+                if is_raye "$from/$f" "$to/$f"; then give_back "$to" "$f"; else rm -f -- "$to/$f.plasma"; fi
+            done
+            return 0
+        fi
+    done
+    for f in "$@"; do
+        is_raye "$from/$f" "$to/$f" || mv -f -- "$to/$f" "$to/$f.plasma" || return 1
+        # never a half-written lock screen, whatever happens on the way
+        cp -- "$from/$f" "$to/$f.raye-new" && chmod 644 "$to/$f.raye-new" &&
+            mv -f -- "$to/$f.raye-new" "$to/$f" || return 1
+        sum "$to/$f" >> "$placed.new"
+    done
+}
+
+case ${1:-} in
+put)
+    mkdir -p "${placed%/*}" && : > "$placed.new" || exit 1
+    bad=0
+    put "$raye/osd" "$osd" "volume display" qmldir Osd.qml OsdItem.qml || bad=1
+    put "$raye/lockscreen" "$lock" "lock screen" LockScreen.qml config.xml || bad=1
+    mv -f -- "$placed.new" "$placed" || bad=1
+    exit "$bad"
+    ;;
+back)
+    give_back "$osd" qmldir Osd.qml OsdItem.qml
+    give_back "$lock" LockScreen.qml config.xml
+    rm -f -- "$placed"
+    ;;
+*)
+    echo "usage: raye-stock-files put|back" >&2
+    exit 2
+    ;;
+esac

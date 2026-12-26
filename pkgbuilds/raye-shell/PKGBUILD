@@ -5,14 +5,19 @@
 # Built from the shell/ tree of the upstream theme repository, plus the
 # plain QML sign-in module the shell and lock screen read.
 #
-# Not built yet: kwin/launchfeedback (the ring beside the pointer while an
-# app starts). It is written for the effect API of KWin 6.6 and does not
-# compile against the KWin that Arch ships; it needs a port upstream.
+# Raye's lock screen and its volume and brightness display stand in for
+# Plasma's own: raye-stock-files puts them there after each install or update
+# and keeps Plasma's beside them.
+#
+# The ring beside the pointer while an app starts is an effect inside KWin.
+# KWin loads it only in the version it was built with, so this package has to
+# be built again for every KWin release. Until then the ring stays away; the
+# taskbar button still shows that the app is starting.
 
 pkgname=raye-shell
 pkgver=1.0.30.r207.g18a7a98
-pkgrel=2
-pkgdesc="Raye taskbar, Start menu and quick settings for Plasma"
+pkgrel=3
+pkgdesc="Raye taskbar, Start menu, quick settings and lock screen for Plasma"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/theme"
 license=('GPL-3.0-or-later')
@@ -21,10 +26,21 @@ license=('GPL-3.0-or-later')
 depends=('bluez-qt' 'kconfig' 'kcoreaddons' 'kglobalaccel' 'ki18n' 'kio' 'kservice' 'kwin'
          'kwindowsystem' 'libplasma' 'plasma-activities-stats' 'plasma-nm' 'plasma-pa'
          'plasma-workspace' 'powerdevil' 'qt6-base' 'qt6-declarative' 'raye-style')
-makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja' 'plasma-wayland-protocols' 'qt6-svg')
+makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja' 'plasma-wayland-protocols' 'qt6-svg'
+             'vulkan-headers')
+checkdepends=('plasma-desktop')
+install=raye-shell.install
 _commit=18a7a9820d635df6eff5ee88123afcc9a1e17e8e
-source=("raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=$_commit")
-sha256sums=('SKIP')
+source=("raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=$_commit"
+        'raye-stock-files'
+        'raye-stock-files.hook'
+        'test-stock-files.sh'
+        'launch-ring-kwin-6.8.patch')
+sha256sums=('SKIP'
+            '7fccb4ed0d7ed850af0a566f19966ec2202196d9cdab4ad889df776171ce7127'
+            '0f5cd6b5af6c6c59ed10c0cb88f2bd6e2fd49349673522ddc59885d0c410b09e'
+            '23358f8bb356fd8a6bce23337ba69add15e6234e8e7fa4537d350e17b0c67c5e'
+            '9ea8a7d5e869289b4c47e4d45c74cfdc7ae62513961149c9fe88b829337184de')
 
 pkgver() {
   cd raye-theme
@@ -34,6 +50,9 @@ pkgver() {
 }
 
 prepare() {
+  # Upstream writes the launch ring for KWin 6.6.
+  patch -d raye-theme -Np1 -i "$srcdir/launch-ring-kwin-6.8.patch"
+
   # Upstream keeps its helper programs in /usr/libexec, which Arch does not
   # use. Every Raye package installs them in /usr/lib/raye and looks there.
   grep -rIlZ --exclude-dir=.git '/usr/libexec/raye' raye-theme/shell raye-theme/signin |
@@ -59,10 +78,34 @@ build() {
     -DBUILD_TESTING=OFF \
     -DRAYE_SHELL_SNAP_RELAY=ON
   cmake --build build-shell
+
+  cmake -S raye-theme/kwin/launchfeedback -B build-ring -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build-ring
+}
+
+check() {
+  ctest --test-dir build-ring --output-on-failure --no-tests=error
+
+  # Fails when Arch's Plasma asks for something Raye's files do not have.
+  bash test-stock-files.sh ./raye-stock-files raye-theme/shell/osd raye-theme/lockscreen
 }
 
 package() {
+  local _lock=usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen
   DESTDIR="$pkgdir" cmake --install build-shell
+  DESTDIR="$pkgdir" cmake --install build-ring
+
+  # The lock screen. Two of its files have the names of Plasma's own.
+  install -Dm644 -t "$pkgdir/usr/share/raye/shell/lockscreen" \
+    raye-theme/lockscreen/LockScreen.qml raye-theme/lockscreen/config.xml
+  install -Dm644 -t "$pkgdir/$_lock" \
+    raye-theme/lockscreen/{LockAdapter,LockShare,LockUi,MediaCard}.qml \
+    raye-theme/lockscreen/{hints,screens}.js
+  install -Dm755 -t "$pkgdir/usr/lib/raye" raye-stock-files
+  install -Dm644 raye-stock-files.hook \
+    "$pkgdir/usr/share/libalpm/hooks/50-raye-stock-files.hook"
 
   # The sign-in module is plain QML: copy the module files, not its tests.
   cd raye-theme/signin/org/raye/signin

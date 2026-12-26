@@ -1,0 +1,4 @@
+pre_remove() {
+  # Plasma's own lock screen and volume display take their names again.
+  /usr/lib/raye/raye-stock-files back
+}
