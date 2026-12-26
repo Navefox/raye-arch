@@ -13,7 +13,7 @@
 
 pkgname=raye-base
 pkgver=1.0.47.r284.g39fb37e
-pkgrel=6
+pkgrel=7
 pkgdesc="Raye system behaviour: restore points, firewall, notices, printing and defaults"
 arch=('any')
 url="https://github.com/Raye-Linux/iso"
@@ -33,12 +33,14 @@ provides=('update-grub')
 conflicts=('update-grub')
 backup=('etc/default/grub.d/50-raye.cfg' 'etc/default/grub.d/63-raye-amdfix.cfg'
         'etc/firefox/defaults/pref/raye-defaults.js'
-        'etc/xdg/kde-mimeapps.list' 'etc/xdg/krunnerrc' 'etc/xdg/spectaclerc')
+        'etc/xdg/kde-mimeapps.list' 'etc/xdg/krunnerrc' 'etc/xdg/spectaclerc'
+        'var/etc/fwupd/fwupd.conf')
 install=raye-base.install
 _commit=39fb37e65f4d381a8421eb456e2c4bd427ea1afa
 source=("raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=$_commit"
         'arch.patch'
         'boot-menu.patch'
+        'hardware-drivers.patch'
         'raye-base-apps.sh'
         'raye-boot-menu'
         'raye-drivers'
@@ -51,6 +53,7 @@ source=("raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=$_commit"
 sha256sums=('SKIP'
             '1631e9cf6e4c7436b233b20631328219a96f7f9858b5f34d5ffddf01b7e91206'
             '19c1200e172d9414ecd0f5b32ec418119852bbf87aa56d43565328970dc6167e'
+            '9932792b0151520c0bc2f86ce39a53d088f90927a740ec4eb161bedda9859221'
             'da63b9dd7233118c25d15d0f66cd978346877c3eeb7aedb5b0dc5be2b39d85fd'
             'd88a532c0a15159a29cc677f4098d5eacacb7d06e32e066b0053a2dff59c6eb1'
             'f3d7215196352e39e05aa02920d7b05377a80e69523be15db56c524c04b454cd'
@@ -72,6 +75,7 @@ prepare() {
   cd raye-iso/packages/raye-base/release
   patch -p1 -i "$srcdir/arch.patch"
   patch -p1 -i "$srcdir/boot-menu.patch"
+  patch -p1 -i "$srcdir/hardware-drivers.patch"
 }
 
 check() {
@@ -83,8 +87,9 @@ check() {
       chromebook cleanup crash firewall lightmode midi network notices print sleep \
       snapshots thunderbolt
     printf 'python -B -m pytest -q -p no:cacheprovider %s\n' \
-      release/grub/tests/test_*.py release/{recovery,skel}/tests ../../../test_raye_{boot_menu,drivers}.py
-    echo 'python -B -m pytest -q -p no:cacheprovider release/drivers/tests -k flatpak'
+      release/grub/tests/test_*.py release/{recovery,skel}/tests \
+      release/drivers/tests/test_hw_drivers.py ../../../test_raye_{boot_menu,drivers}.py
+    echo 'python -B -m pytest -q -p no:cacheprovider release/drivers/tests/test_drivers.py -k flatpak'
     printf 'sh release/%s\n' \
       access/tests/test-screen-reader.sh dualboot/tests/test-boot-windows.sh \
       fsck/tests/test-raye-fsck-message.sh grub/tests/test-raye-update-grub.sh \
@@ -127,10 +132,14 @@ package() {
   install -Dm644 -t "$_system" grub/raye-{boot-ok,graphics-ok,graphics-trial}.service
   install -Dm644 -t "$_share/libalpm/hooks" "$srcdir"/95-raye-{boot-menu,graphics-driver}.hook
 
-  # NVIDIA's driver on a PC that has such a card, and the libraries Flatpak
-  # apps need to go with it.
-  install -Dm755 -t "$_lib" "$srcdir/raye-drivers" drivers/raye-flatpak-gl
-  install -Dm644 -t "$_system" "$srcdir/raye-drivers.service" drivers/raye-flatpak-gl.service
+  # NVIDIA's driver on a PC that has such a card, the libraries Flatpak apps
+  # need to go with it, and the driver of a Wi-Fi card the kernel has none for.
+  install -Dm755 -t "$_lib" "$srcdir/raye-drivers" drivers/raye-{flatpak-gl,hw-drivers}
+  install -Dm644 -t "$_system" "$srcdir/raye-drivers.service" \
+    drivers/raye-{drivers-check,flatpak-gl,hw-drivers}.service
+  install -Dm644 -t "$_share/raye/drivers" drivers/raye-modules.index
+  install -Dm644 -t "$_share/polkit-1/rules.d" drivers/50-raye-drivers.rules
+  install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" drivers/70-raye-hw-drivers.rules
 
   # The firewall, and what the network may ask of this PC.
   install -Dm755 -t "$_lib" firewall/raye-{network-profile,firewall-setup}
@@ -231,11 +240,31 @@ CONF
   install -Dm644 -t "$pkgdir/etc/xkb/symbols" xkb/symbols/raye
   install -Dm644 -t "$pkgdir/etc/xkb/rules" xkb/rules/evdev{,.extras.xml}
 
+  # Clock's alarms need a program at sign-in only once an alarm is set. And
+  # what the image has for virtual machines stays out of a PC's Task Manager.
+  # Upstream puts other files in place of the packages' own; here a line for
+  # the service the session makes of each does the same.
+  install -Dm644 /dev/stdin \
+    "$_user/app-org.kde.kclockd\x2dautostart@autostart.service.d/raye-idle.conf" <<'CONF'
+[Service]
+ExecStart=
+ExecStart=/usr/lib/raye/raye-start-if-needed kclockd
+CONF
+  install -Dm644 /dev/stdin \
+    "$_user/app-vmware\x2duser@autostart.service.d/raye-vm-only.conf" <<'CONF'
+[Unit]
+ConditionVirtualization=vm
+CONF
+
+  # The firmware updater leaves memory when it has nothing to do.
+  install -Dm644 -t "$pkgdir/var/etc/fwupd" updates/fwupd.conf
+
   # Plain names for system tools. pacman lets one package own a file, so
   # they stand in a folder the session looks in first. Without its program
   # an entry stays out of the menu.
   local _entry
-  for _entry in btrfs-assistant org.kde.{partitionmanager,kwalletmanager,kmenuedit}; do
+  for _entry in btrfs-assistant org.kde.{partitionmanager,kwalletmanager,kmenuedit} \
+                org.kde.kdeconnect.{app,sms}; do
     install -Dm644 -t "$_share/raye/base-entries/applications" "identity/apps/$_entry.desktop"
   done
   sed -i 's|^Exec=\([^ ]*\)|TryExec=\1\n&|' "$_share"/raye/base-entries/applications/*.desktop
@@ -255,7 +284,7 @@ CONF
   install -d "$_system"/{graphical,multi-user,sockets,system-update,timers}.target.wants \
     "$_user/graphical-session.target.wants"
   ln -s ../raye-{snapshots,go-back-at-boot,sleep-guard,netwatch,dualboot,print-to-pdf}.service \
-    ../raye-{drivers,flatpak-gl}.service \
+    ../raye-{drivers,flatpak-gl,hw-drivers}.service \
     "$_system/multi-user.target.wants/"
   ln -s ../raye-chromebook-keys.service ../{keyd,ufw,avahi-daemon}.service ../cups.path \
     "$_system/multi-user.target.wants/"
