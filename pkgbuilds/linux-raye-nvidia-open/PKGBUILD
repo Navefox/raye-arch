@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# NVIDIA's driver for the Raye kernel. The kernel modules are built here, from
+# the source NVIDIA publishes, with the compiler the kernel was built with, so
+# that no PC has to build them by itself after each update.
+#
+# Both numbers have to fit what is installed: _kernel is the version of
+# linux-raye, pkgver the one of Arch's nvidia-utils. Raise this recipe with
+# either of them.
+
+pkgbase=linux-raye-nvidia-open
+pkgname=('linux-raye-nvidia-open' 'raye-nvidia')
+pkgver=620.85.02
+_kernel=7.3.8-1
+pkgrel=1
+pkgdesc="NVIDIA's open kernel modules for the Raye kernel"
+arch=('x86_64')
+url="https://github.com/NVIDIA/open-gpu-kernel-modules"
+license=('MIT AND GPL-2.0-only')
+makedepends=('clang' 'lld' 'llvm' "linux-raye-headers=$_kernel")
+# The flags of makepkg are for programs, not for the kernel.
+options=('!strip' '!debug' '!lto' '!buildflags')
+source=("$pkgbase-$pkgver.tar.gz::$url/archive/refs/tags/$pkgver.tar.gz")
+sha256sums=('afdbd06c129d83834caee49d9764ac8fe0afb2dd07e6030db776ef18befaad58')
+
+build() {
+  cd "open-gpu-kernel-modules-$pkgver"
+  # The core of the driver knows nothing of the kernel. It is built with GCC,
+  # like NVIDIA does it: with Clang it would come without the protection
+  # against Spectre. The layer around it needs the compiler of the kernel.
+  export NV_BUILD_HOST=raye NV_BUILD_USER="$pkgbase"
+  make kernel-open/nvidia/nv-kernel.o_binary \
+    kernel-open/nvidia-modeset/nv-modeset-kernel.o_binary
+
+  local _build="/usr/lib/modules/$_kernel-raye/build"
+  make -C kernel-open modules LLVM=1 CC=clang CXX=clang++ LD=ld.lld AR=llvm-ar NM=llvm-nm \
+    OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
+    SYSSRC="$_build" SYSOUT="$_build" KERNEL_UNAME="$_kernel-raye"
+}
+
+check() {
+  cd "open-gpu-kernel-modules-$pkgver"
+  local _module
+  for _module in nvidia{,-modeset,-drm,-uvm,-peermem}; do
+    [[ $(modinfo -F version "kernel-open/$_module.ko") == "$pkgver" ]]
+    [[ $(modinfo -F vermagic "kernel-open/$_module.ko") == "$_kernel-raye "* ]]
+  done
+
+  # raye-drivers takes every card from 1e00 on for one these modules run.
+  # NVIDIA lists them all in its README.
+  local _id _cards
+  _cards=$(sed -nE 's/^\| .* \| ([0-9A-F]{4})( [0-9A-F]{4})* +\|$/\1/p' README.md | sort -u)
+  (( $(wc -l <<< "$_cards") > 100 ))
+  for _id in $_cards; do
+    (( 16#$_id >= 16#1E00 ))
+  done
+}
+
+package_linux-raye-nvidia-open() {
+  depends=("linux-raye=$_kernel" "nvidia-utils=$pkgver")
+  provides=('NVIDIA-MODULE')
+
+  cd "open-gpu-kernel-modules-$pkgver"
+  local _modules="$pkgdir/usr/lib/modules/$_kernel-raye/extramodules"
+  install -Dm644 -t "$_modules" kernel-open/*.ko
+  llvm-strip --strip-debug "$_modules"/*.ko
+  zstd -q --rm -19 -T0 "$_modules"/*.ko
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" COPYING
+}
+
+package_raye-nvidia() {
+  pkgdesc="NVIDIA's graphics driver, complete, for Raye Arch"
+  arch=('any')
+  license=('GPL-3.0-or-later')
+  # The driver, the same for 32-bit games, NVIDIA's own settings, and the
+  # choice of the card on a PC with two.
+  depends=("linux-raye-nvidia-open=$pkgver" 'lib32-nvidia-utils' 'nvidia-prime'
+           'nvidia-settings' 'nvidia-utils')
+}
