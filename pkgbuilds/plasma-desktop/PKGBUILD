@@ -2,11 +2,11 @@
 # Maintainer: whozach <354028294+whozach@users.noreply.github.com>
 
 # The Plasma desktop with Raye's changes: Ctrl + wheel resizes the icons, an
-# icon being moved shows a see-through copy, and "Desktop and Wallpaper"
-# opens Raye Settings. Upstream keeps the same patches for Plasma 6.6 in the
-# desktop repository; these are for the version Arch ships. Two of them are
-# not needed here: the layout of new accounts comes with Raye's look
-# (raye-desktop-defaults), and there are no older accounts to move over.
+# icon being moved shows a see-through copy, "Desktop and Wallpaper" opens
+# Raye Settings, and a Raye look may paint the taskbar itself. Upstream keeps
+# the same patches for Plasma 6.6 in the desktop repository; these are for the
+# version Arch ships. The layout of new accounts is not among them: here it
+# comes with Raye's look (raye-desktop-defaults).
 #
 # The package has the name of Arch's own and a release number just above it,
 # so it stands in for that one and gives way to Arch's next version. Raise
@@ -14,7 +14,7 @@
 
 pkgname=plasma-desktop
 pkgver=6.8.4
-pkgrel=1.1
+pkgrel=1.2
 pkgdesc="The Plasma desktop, with Raye's changes"
 arch=('x86_64')
 url="https://kde.org/plasma-desktop/"
@@ -48,13 +48,17 @@ source=("https://download.kde.org/stable/plasma/$pkgver/$pkgname-$pkgver.tar.xz"
         '0001-ctrl-wheel-reaches-a-full-desktop.patch'
         '0002-the-desktop-binds-ctrl-wheel.patch'
         '0003-desktop-and-wallpaper-opens-raye-settings.patch'
-        '0004-a-see-through-icon-follows-the-pointer.patch')
+        '0004-a-see-through-icon-follows-the-pointer.patch'
+        '0005-a-raye-look-may-paint-the-taskbar.patch'
+        '0006-older-accounts-get-raye-s-desktop-menu.patch')
 sha256sums=('b97fd9e0d7dc188b3f1f52bc09ac2896d07c0f69dfe445789fae29ffce83b910'
             'SKIP'
             '252d0cfaeccb8faa22137316a3dc62ddc6be47e957a97325c1e68367433ca157'
             '8412035b84d399565552de32092be524a443cac60d912dd824091edbe1838611'
             '2da08776de33ea011592dfb5afbcdf283c9b9461f45720c546cf0e7e5a94e7f1'
-            '4bdb33f3a0f6ef2644d4d30e75a55a634c2b2c167c0d02e65e0797fee770f45d')
+            '4bdb33f3a0f6ef2644d4d30e75a55a634c2b2c167c0d02e65e0797fee770f45d'
+            '1735f50b612faa9c2824d48717e6914f5ecdf439547533abe6e3290feebe15b0'
+            'c8a416ae16a761389a4b34b98e5905644fd5b3c7d5836a117d2785dffeb56c4d')
 # Bhushan Shah, who signs the releases, from KDE's list of release keys.
 validpgpkeys=('58743C0A93487794BC44ECE873C3D7758E7A544A')
 

@@ -2,11 +2,11 @@
 # Maintainer: whozach <354028294+whozach@users.noreply.github.com>
 
 # The Plasma session and shell with Raye's changes: its application
-# categories, the notification area, the place of the volume display, and
-# less memory in use. Upstream keeps the same patches for Plasma 6.6 in the
-# desktop repository; these are for the version Arch ships. Two of them are
-# not needed here: the layout of new accounts comes with Raye's look
-# (raye-desktop-defaults), and there are no older accounts to move over.
+# categories, the notification area, the place of the volume display, less
+# memory in use and a quicker sign-in. Upstream keeps the same patches for
+# Plasma 6.6 in the desktop repository; these are for the version Arch ships.
+# One of them is not needed here: the layout of new accounts comes with
+# Raye's look (raye-desktop-defaults).
 #
 # The package has the name of Arch's own and a release number just above it,
 # so it stands in for that one and gives way to Arch's next version. Raise
@@ -14,7 +14,7 @@
 
 pkgname=plasma-workspace
 pkgver=6.8.4
-pkgrel=1.1
+pkgrel=1.2
 pkgdesc="The Plasma session and shell, with Raye's changes"
 arch=('x86_64')
 url="https://kde.org/plasma-desktop/"
@@ -53,7 +53,10 @@ source=("https://download.kde.org/stable/plasma/$pkgver/$pkgname-$pkgver.tar.xz"
         '0003-the-shell-is-called-raye.patch'
         '0004-xwayland-starts-only-when-needed.patch'
         '0005-the-shell-gives-freed-memory-back.patch'
-        '0006-displays-sit-against-the-panel.patch')
+        '0006-displays-sit-against-the-panel.patch'
+        '0007-a-look-can-put-the-displays-in-the-corner.patch'
+        '0008-signing-in-does-not-read-the-services-twice.patch'
+        '0009-the-look-draws-the-hidden-icons.patch')
 sha256sums=('3e2038802b7317ffdd11d43282e92447dd8586bb564561b95e3273879d27f918'
             'SKIP'
             'b5ee8556204d27a0a1ec654e028735a6afe1208dc83827ef608c895ea2c55477'
@@ -61,7 +64,10 @@ sha256sums=('3e2038802b7317ffdd11d43282e92447dd8586bb564561b95e3273879d27f918'
             '14b16dcd899c70ff807b74874bcae8d98beeb9af4233da32b62ba25cfab50cf2'
             'e4580a5d859890277011cb8c6a7e50600c5ecd3f3995957467f70fe50625fcd8'
             '283400eb17ea0bad24b239ea4d15bb399aad82c977aa1f633d620ee627c4faf3'
-            '47de7f74a5a16bdc60469bc4a7a287db990c82a90cd85da0b3701f2af0b9702f')
+            '47de7f74a5a16bdc60469bc4a7a287db990c82a90cd85da0b3701f2af0b9702f'
+            '2142053c3dc554b1a64cb0138ec30777ed9d4b6a976b995c555da53c80907d66'
+            'a16140a4725b99c3e63e1a880979862a1269184ef843df7aa775cc240194a3f7'
+            '6c5fc48c96870cb5aa863c99965b8a1f4d78c200134ed14cff5cb4c2f041f06b')
 # Bhushan Shah, who signs the releases, from KDE's list of release keys.
 validpgpkeys=('58743C0A93487794BC44ECE873C3D7758E7A544A')
 

@@ -1,7 +1,7 @@
 pkgbase = plasma-workspace
 	pkgdesc = The Plasma session and shell, with Raye's changes
 	pkgver = 6.8.4
-	pkgrel = 1.1
+	pkgrel = 1.2
 	url = https://kde.org/plasma-desktop/
 	arch = x86_64
 	license = GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND ISC AND MIT AND (GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL) AND (LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL)
@@ -136,6 +136,9 @@ pkgbase = plasma-workspace
 	source = 0004-xwayland-starts-only-when-needed.patch
 	source = 0005-the-shell-gives-freed-memory-back.patch
 	source = 0006-displays-sit-against-the-panel.patch
+	source = 0007-a-look-can-put-the-displays-in-the-corner.patch
+	source = 0008-signing-in-does-not-read-the-services-twice.patch
+	source = 0009-the-look-draws-the-hidden-icons.patch
 	validpgpkeys = 58743C0A93487794BC44ECE873C3D7758E7A544A
 	sha256sums = 3e2038802b7317ffdd11d43282e92447dd8586bb564561b95e3273879d27f918
 	sha256sums = SKIP
@@ -145,5 +148,8 @@ pkgbase = plasma-workspace
 	sha256sums = e4580a5d859890277011cb8c6a7e50600c5ecd3f3995957467f70fe50625fcd8
 	sha256sums = 283400eb17ea0bad24b239ea4d15bb399aad82c977aa1f633d620ee627c4faf3
 	sha256sums = 47de7f74a5a16bdc60469bc4a7a287db990c82a90cd85da0b3701f2af0b9702f
+	sha256sums = 2142053c3dc554b1a64cb0138ec30777ed9d4b6a976b995c555da53c80907d66
+	sha256sums = a16140a4725b99c3e63e1a880979862a1269184ef843df7aa775cc240194a3f7
+	sha256sums = 6c5fc48c96870cb5aa863c99965b8a1f4d78c200134ed14cff5cb4c2f041f06b
 
 pkgname = plasma-workspace

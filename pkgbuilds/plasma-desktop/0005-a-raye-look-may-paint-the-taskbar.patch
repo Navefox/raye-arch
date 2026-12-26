@@ -1,0 +1,97 @@
+A Raye look may paint the taskbar itself: the blue glass of the look like
+Windows 7 is more than one flat colour, which is all a Plasma theme can give.
+Without Raye's shell library the panel stays as Plasma draws it.
+
+--- a/desktoppackage/contents/views/Panel.qml
++++ b/desktoppackage/contents/views/Panel.qml
+@@ -150,6 +150,7 @@ Item {
+     KSvg.FrameSvgItem {
+         id: translucentItem
+         visible: root.floatingness === 0 && root.panelOpacity !== 1
++        opacity: root.rayeBarShown ? 0 : 1
+         enabledBorders: panel.enabledBorders
+         anchors.fill: floatingTranslucentItem
+         imagePath: root.containment?.plasmoid?.backgroundHints === PlasmaCore.Types.NoBackground ? "" : "widgets/panel-background"
+@@ -157,6 +158,7 @@ Item {
+     KSvg.FrameSvgItem {
+         id: floatingTranslucentItem
+         visible: root.floatingness !== 0 && root.panelOpacity !== 1
++        opacity: root.rayeBarShown ? 0 : 1
+         x: root.rightEdge ? root.fixedLeftFloatingPadding + root.fixedRightFloatingPadding * (1 - root.floatingness) : root.leftFloatingPadding
+         y: root.bottomEdge ? root.fixedTopFloatingPadding + root.fixedBottomFloatingPadding * (1 - root.floatingness) : root.topFloatingPadding
+         width: root.verticalPanel ? panel.thickness : parent.width - root.leftFloatingPadding - root.rightFloatingPadding
+@@ -167,19 +169,35 @@ Item {
+     KSvg.FrameSvgItem {
+         id: floatingOpaqueItem
+         visible: root.floatingness !== 0 && root.panelOpacity !== 0
+-        opacity: root.panelOpacity
++        opacity: root.rayeBarShown ? 0 : root.panelOpacity
+         anchors.fill: floatingTranslucentItem
+         imagePath: root.containment?.plasmoid?.backgroundHints === PlasmaCore.Types.NoBackground ? "" : "solid/widgets/panel-background"
+     }
+     KSvg.FrameSvgItem {
+         id: opaqueItem
+         visible: root.panelOpacity !== 0 && root.floatingness === 0
+-        opacity: root.panelOpacity
++        opacity: root.rayeBarShown ? 0 : root.panelOpacity
+         enabledBorders: panel.enabledBorders
+         anchors.fill: floatingTranslucentItem
+         imagePath: root.containment?.plasmoid?.backgroundHints === PlasmaCore.Types.NoBackground ? "" : "solid/widgets/panel-background"
+     }
+ 
++    // Raye: a look may paint the bar itself. RayeBar.qml needs Raye's shell
++    // library; without it, or when the look does not ask, nothing is loaded
++    // and the pictures above are drawn as upstream.
++    Loader {
++        id: rayeBar
++        objectName: "rayeBar"
++        anchors.fill: floatingTranslucentItem
++        source: "RayeBar.qml"
++        onLoaded: {
++            item.edge = Qt.binding(() => root.rightEdge ? "right" : root.bottomEdge ? "bottom" : root.verticalPanel ? "left" : "top");
++            item.translucent = Qt.binding(() => root.panelOpacity !== 1);
++        }
++    }
++    readonly property bool rayeBarShown: rayeBar.status === Loader.Ready && rayeBar.item.painted
++        && root.containment?.plasmoid?.backgroundHints !== PlasmaCore.Types.NoBackground
++
+     Keys.onEscapePressed: {
+         root.parent.focus = false
+     }
+--- /dev/null
++++ b/desktoppackage/contents/views/RayeBar.qml
+@@ -0,0 +1,34 @@
++/*
++    SPDX-FileCopyrightText: 2026 Raye Linux
++
++    SPDX-License-Identifier: GPL-2.0-or-later
++*/
++
++// The bar as a Raye look paints it. Panel.qml loads this file; when Raye's
++// shell library is not installed it fails to load and the panel keeps the
++// desktop theme's picture.
++import QtQuick
++import org.raye.shell
++
++Item {
++    id: bar
++
++    property string edge: "bottom"
++    // the panel is in its see-through state
++    property bool translucent: false
++    // the look asks to paint the bar
++    readonly property bool painted: ShellTokens.barPainted
++
++    BlurBehind {
++        id: blur
++    }
++
++    Loader {
++        anchors.fill: parent
++        active: bar.painted
++        sourceComponent: BarBackground {
++            edge: bar.edge
++            frosted: bar.translucent && blur.available
++        }
++    }
++}

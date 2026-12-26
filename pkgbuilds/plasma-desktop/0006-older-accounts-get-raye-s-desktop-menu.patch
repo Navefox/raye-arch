@@ -1,0 +1,304 @@
+An account made before the desktop's right-click menu was Raye's gets it once.
+A menu the person chose or changed stays. New accounts have it from the layout
+in Raye's look (raye-desktop-defaults).
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -262,6 +262,10 @@ configure_file(config-workspace.h.cmake ${CMAKE_CURRENT_BINARY_DIR}/config-works
+ 
+ plasma_install_package(desktoppackage org.kde.plasma.desktop shells shell)
+ 
++if(BUILD_TESTING OR RAYE_TESTING)
++    add_subdirectory(raye-autotests)
++endif()
++
+ if (INSTALL_SDDM_THEME)
+     configure_file(sddm-theme/theme.conf.cmake ${CMAKE_CURRENT_BINARY_DIR}/sddm-theme/theme.conf)
+ 
+--- /dev/null
++++ b/desktoppackage/contents/updates/raye_desktop_menu.js
+@@ -0,0 +1,24 @@
++// The desktop's right-click menu is Raye's, for the accounts made before the
++// default layout set it. Plasma runs this once per account; it shows from
++// the next session on. KDE Plasma (standard) skips the raye_ scripts.
++//
++// 0 is Plasma::Containment::Type::Desktop. An account that never changed a
++// mouse action of the desktop has no such group and reads this package's
++// defaults, all of them or none: so all of them are written.
++
++if (fileExists("/usr/share/raye/taskbar/sync.js")) {
++    var desktopActions = ConfigFile(ConfigFile("plasma-org.kde.plasma.desktop-appletsrc", "ActionPlugins"), "0");
++    var own = desktopActions.readEntry("RightButton;NoModifier", "");
++    var middle = desktopActions.readEntry("MiddleButton;NoModifier", "");
++    var wheel = desktopActions.readEntry("wheel:Vertical;ControlModifier", "");
++
++    if (own === "" && middle === "" && wheel === "") {
++        desktopActions.writeEntry("MiddleButton;NoModifier", "org.kde.paste");
++        desktopActions.writeEntry("wheel:Vertical;ControlModifier", "org.raye.desktopmenu");
++        desktopActions.writeEntry("RightButton;NoModifier", "org.raye.desktopmenu");
++    } else if (own === "org.kde.contextmenu" && ConfigFile(desktopActions, "RightButton;NoModifier").keyList.length === 0) {
++        // a menu the person chose, Plasma's with entries they turned on or
++        // off (kept in that group), or a button they emptied stays as it is
++        desktopActions.writeEntry("RightButton;NoModifier", "org.raye.desktopmenu");
++    }
++}
+--- /dev/null
++++ b/raye-autotests/CMakeLists.txt
+@@ -0,0 +1,14 @@
++# Plasma runs an update script once per account, so a mistake in one is not
++# something the next login repairs. It runs here against a stand-in of the
++# scripting API, in every package build.
++find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test Qml)
++
++add_executable(tst_rayeupdates tst_rayeupdates.cpp)
++target_link_libraries(tst_rayeupdates PRIVATE Qt6::Test Qt6::Qml)
++target_compile_definitions(tst_rayeupdates PRIVATE
++    RAYE_LAYOUT_MOCK="${CMAKE_CURRENT_SOURCE_DIR}/layout-mock.js"
++    RAYE_UPDATE_DESKTOP_MENU="${CMAKE_CURRENT_SOURCE_DIR}/../desktoppackage/contents/updates/raye_desktop_menu.js")
++add_test(NAME rayeupdates COMMAND tst_rayeupdates)
++set_tests_properties(rayeupdates PROPERTIES
++    TIMEOUT 60
++    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+--- /dev/null
++++ b/raye-autotests/layout-mock.js
+@@ -0,0 +1,116 @@
++// A stand-in for the Plasma desktop scripting API, as much of it as the
++// shell package's default layout uses. Values come back as strings, the way
++// KConfig hands them back, and ConfigFile keeps real groups so what the
++// script wrote can be read back after it has run.
++
++var __files = {};        // file -> group path -> key -> value
++var __present = {};      // what fileExists() finds
++var __printed = [];
++var __nextId = 1;
++var __panels = [];
++var __desktops = [];
++var screenCount = 1;
++var knownWidgetTypes = ["org.kde.plasma.kickoff", "org.kde.plasma.icontasks",
++                        "org.kde.plasma.systemtray", "org.kde.plasma.digitalclock",
++                        "org.kde.plasma.panelspacer", "org.kde.plasma.showdesktop",
++                        "org.raye.start", "org.raye.taskbar", "org.raye.clock"];
++
++function print(text) { __printed.push(String(text)); }
++function fileExists(path) { return __present[path] === true; }
++function applicationExists(name) { return name === "firefox.desktop"; }
++function defaultApplication(name) { return "firefox.desktop"; }
++
++// ConfigFile(file, group) and ConfigFile(parent, subgroup), as Plasma's own
++// update scripts use them
++function ConfigFile(a, b) {
++    var file, path;
++    if (typeof a === "string") {
++        file = a;
++        path = [b];
++    } else {
++        file = a.__file;
++        path = a.__path.concat([b]);
++    }
++    if (!__files[file])
++        __files[file] = {};
++    var key = path.join("\u0000");
++    if (!__files[file][key])
++        __files[file][key] = {};
++    var store = __files[file][key];
++    return {
++        __file: file,
++        __path: path,
++        // every group one level under this one, as KConfig lists them
++        get groupList() {
++            var out = [];
++            var mine = path.join("\u0000") + "\u0000";
++            for (var g in __files[file]) {
++                if (g.indexOf(mine) === 0) {
++                    var rest = g.substring(mine.length);
++                    if (rest.indexOf("\u0000") === -1 && out.indexOf(rest) === -1)
++                        out.push(rest);
++                }
++            }
++            return out;
++        },
++        readEntry: function (k, def) { return k in store ? store[k] : def; },
++        writeEntry: function (k, v) { store[k] = String(v); },
++        deleteEntry: function (k) { delete store[k]; },
++        get keyList() { return Object.keys(store); }
++    };
++}
++
++function __widget(plugin) {
++    return {
++        id: __nextId++,
++        plugin: plugin,
++        type: plugin,
++        cfg: {},
++        currentConfigGroup: [],
++        readConfig: function (k, def) {
++            var g = this.cfg[this.currentConfigGroup.join("/")] || {};
++            return k in g ? g[k] : def;
++        },
++        writeConfig: function (k, v) {
++            var p = this.currentConfigGroup.join("/");
++            if (!this.cfg[p])
++                this.cfg[p] = {};
++            this.cfg[p][k] = String(v);
++        }
++    };
++}
++
++function Panel() {
++    var p = __widget("org.kde.panel");
++    p.widgets = [];
++    p.addWidget = function (plugin) {
++        var w = __widget(plugin);
++        this.widgets.push(w);
++        return w;
++    };
++    __panels.push(p);
++    return p;
++}
++
++function desktops() { return __desktops; }
++
++// the scene sets this up: one Folder view desktop per screen, with the
++// containment groups Plasma would already have written
++function __scene(plugins) {
++    __desktops = [];
++    for (var i = 0; i < plugins.length; ++i) {
++        var d = __widget(plugins[i]);
++        __desktops.push(d);
++        ConfigFile(ConfigFile("plasma-org.kde.plasma.desktop-appletsrc", "Containments"),
++                   String(d.id)).writeEntry("plugin", plugins[i]);
++    }
++}
++
++// what the layout left in [ActionPlugins][group] for a trigger. The group
++// is a containment TYPE for anything libplasma reads -- 0 desktop, 1 panel
++// -- so passing a containment id here is how a test asks whether the
++// layout wrote somewhere nothing reads.
++function __action(group, trigger) {
++    return ConfigFile(ConfigFile("plasma-org.kde.plasma.desktop-appletsrc", "ActionPlugins"),
++                      String(group)).readEntry(trigger, "");
++}
+--- /dev/null
++++ b/raye-autotests/tst_rayeupdates.cpp
+@@ -0,0 +1,121 @@
++/*
++    The shell package's Raye update script against a stand-in of Plasma's
++    desktop scripting API. Plasma runs it once per account, so a
++    mistake in it is not something the next login repairs.
++
++    SPDX-FileCopyrightText: 2026 Raye Linux
++
++    SPDX-License-Identifier: GPL-2.0-or-later
++*/
++
++#include <QFile>
++#include <QJSEngine>
++#include <QTest>
++
++using namespace Qt::StringLiterals;
++
++class RayeUpdatesTest : public QObject
++{
++    Q_OBJECT
++
++private:
++    static QString read(const QString &path)
++    {
++        QFile f(path);
++        if (!f.open(QIODevice::ReadOnly)) {
++            qFatal("cannot read %s", qPrintable(path));
++        }
++        return QString::fromUtf8(f.readAll());
++    }
++
++    static QString run(const QString &script, const QString &scene, const QString &check)
++    {
++        QJSEngine engine;
++        const QString mockPath = QStringLiteral(RAYE_LAYOUT_MOCK);
++        QJSValue r = engine.evaluate(read(mockPath), mockPath);
++        if (r.isError()) {
++            return u"mock: "_s + r.toString();
++        }
++        r = engine.evaluate(scene);
++        if (r.isError()) {
++            return u"scene: "_s + r.toString();
++        }
++        r = engine.evaluate(read(script), script);
++        if (r.isError()) {
++            return u"script: "_s + r.toString() + u" line "_s + r.property(u"lineNumber"_s).toString();
++        }
++        r = engine.evaluate(check);
++        if (r.isError()) {
++            return u"check: "_s + r.toString();
++        }
++        return r.toString();
++    }
++
++    static QString desktopMenu()
++    {
++        return QStringLiteral(RAYE_UPDATE_DESKTOP_MENU);
++    }
++
++    static QString desktopAction(const QString &trigger, const QString &plugin)
++    {
++        return u"ConfigFile(ConfigFile('plasma-org.kde.plasma.desktop-appletsrc', 'ActionPlugins'), '0').writeEntry('%1', '%2');"_s.arg(trigger, plugin);
++    }
++
++    static QString shellInstalled()
++    {
++        return u"__present['/usr/share/raye/taskbar/sync.js'] = true;"_s;
++    }
++
++private Q_SLOTS:
++    void anOlderAccountGetsTheRayeDesktopMenuAndKeepsTheRest()
++    {
++        // no group yet: once there is one, the package's defaults are not read
++        QCOMPARE(run(desktopMenu(), shellInstalled(), u"__action('0', 'RightButton;NoModifier')"_s), u"org.raye.desktopmenu"_s);
++        QCOMPARE(run(desktopMenu(), shellInstalled(), u"__action('0', 'MiddleButton;NoModifier')"_s), u"org.kde.paste"_s);
++        QCOMPARE(run(desktopMenu(), shellInstalled(), u"__action('0', 'wheel:Vertical;ControlModifier')"_s), u"org.raye.desktopmenu"_s);
++    }
++
++    void aDesktopMenuThePersonChoseStays()
++    {
++        const QString scene = shellInstalled() + desktopAction(u"RightButton;NoModifier"_s, u"org.kde.applauncher"_s);
++        QCOMPARE(run(desktopMenu(), scene, u"__action('0', 'RightButton;NoModifier')"_s), u"org.kde.applauncher"_s);
++        QCOMPARE(run(desktopMenu(), scene, u"__action('0', 'MiddleButton;NoModifier')"_s), QString());
++    }
++
++    void aPlasmaMenuWithOwnEntriesStays()
++    {
++        // somebody turned "Add widgets" on in Plasma's menu: the choice is in
++        // a group of its own under the button
++        const QString scene = shellInstalled() + desktopAction(u"RightButton;NoModifier"_s, u"org.kde.contextmenu"_s)
++            + u"ConfigFile(ConfigFile(ConfigFile('plasma-org.kde.plasma.desktop-appletsrc', 'ActionPlugins'), '0'), 'RightButton;NoModifier').writeEntry('add widgets', 'true');"_s;
++        QCOMPARE(run(desktopMenu(), scene, u"__action('0', 'RightButton;NoModifier')"_s), u"org.kde.contextmenu"_s);
++    }
++
++    void otherMouseActionsOfTheDesktopStay()
++    {
++        // Plasma's menu gives way; a middle click that was turned off stays off
++        QString scene = shellInstalled() + desktopAction(u"RightButton;NoModifier"_s, u"org.kde.contextmenu"_s);
++        QCOMPARE(run(desktopMenu(), scene, u"__action('0', 'RightButton;NoModifier')"_s), u"org.raye.desktopmenu"_s);
++        QCOMPARE(run(desktopMenu(), scene, u"__action('0', 'MiddleButton;NoModifier')"_s), QString());
++        // and so does a right button that was emptied
++        scene = shellInstalled() + desktopAction(u"MiddleButton;NoModifier"_s, u"org.kde.paste"_s);
++        QCOMPARE(run(desktopMenu(), scene, u"__action('0', 'RightButton;NoModifier')"_s), QString());
++    }
++
++    void withoutTheRayeShellTheDesktopKeepsPlasmasMenu()
++    {
++        QCOMPARE(run(desktopMenu(), QString(), u"__action('0', 'RightButton;NoModifier')"_s), QString());
++    }
++
++    void nothingIsWrittenUnderAContainmentId()
++    {
++        // the group is a type of containment, 0 for the desktop, never the
++        // number of one: 34 here, as 0 and 1 would say nothing
++        const QString scene = shellInstalled() + u"__nextId = 34; __scene(['org.kde.plasma.folder']);"_s;
++        QCOMPARE(run(desktopMenu(), scene, u"String(__desktops[0].id)"_s), u"34"_s);
++        QCOMPARE(run(desktopMenu(), scene, u"__action('34', 'RightButton;NoModifier')"_s), QString());
++    }
++};
++
++QTEST_MAIN(RayeUpdatesTest)
++#include "tst_rayeupdates.moc"

@@ -1,7 +1,7 @@
 pkgbase = plasma-desktop
 	pkgdesc = The Plasma desktop, with Raye's changes
 	pkgver = 6.8.4
-	pkgrel = 1.1
+	pkgrel = 1.2
 	url = https://kde.org/plasma-desktop/
 	arch = x86_64
 	license = GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND GFDL-1.2-or-later AND MIT AND Unicode-DFS-2016 AND (GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL) AND (LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL)
@@ -97,6 +97,8 @@ pkgbase = plasma-desktop
 	source = 0002-the-desktop-binds-ctrl-wheel.patch
 	source = 0003-desktop-and-wallpaper-opens-raye-settings.patch
 	source = 0004-a-see-through-icon-follows-the-pointer.patch
+	source = 0005-a-raye-look-may-paint-the-taskbar.patch
+	source = 0006-older-accounts-get-raye-s-desktop-menu.patch
 	validpgpkeys = 58743C0A93487794BC44ECE873C3D7758E7A544A
 	sha256sums = b97fd9e0d7dc188b3f1f52bc09ac2896d07c0f69dfe445789fae29ffce83b910
 	sha256sums = SKIP
@@ -104,5 +106,7 @@ pkgbase = plasma-desktop
 	sha256sums = 8412035b84d399565552de32092be524a443cac60d912dd824091edbe1838611
 	sha256sums = 2da08776de33ea011592dfb5afbcdf283c9b9461f45720c546cf0e7e5a94e7f1
 	sha256sums = 4bdb33f3a0f6ef2644d4d30e75a55a634c2b2c167c0d02e65e0797fee770f45d
+	sha256sums = 1735f50b612faa9c2824d48717e6914f5ecdf439547533abe6e3290feebe15b0
+	sha256sums = c8a416ae16a761389a4b34b98e5905644fd5b3c7d5836a117d2785dffeb56c4d
 
 pkgname = plasma-desktop
