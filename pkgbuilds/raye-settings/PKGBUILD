@@ -3,7 +3,7 @@
 
 pkgname=raye-settings
 pkgver=2.0.r188.g54a270c
-pkgrel=4
+pkgrel=9
 pkgdesc="Raye Settings: the settings app of the Raye desktop"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/settings"
@@ -11,9 +11,10 @@ license=('GPL-3.0-or-later')
 depends=('bluez-qt' 'flatpak' 'kcmutils' 'kconfig' 'kcoreaddons' 'kdbusaddons' 'ki18n' 'kio'
          'kirigami' 'knotifications' 'kwindowsystem' 'layer-shell-qt' 'libkscreen'
          'networkmanager-qt' 'packagekit-qt6' 'pulseaudio-qt' 'python' 'qt6-base'
-         'qt6-declarative' 'qt6-multimedia' 'raye-style' 'solid')
+         'qt6-declarative' 'qt6-multimedia' 'raye-packages' 'raye-style' 'solid')
 optdepends=('raye-account: sign in to a Raye account and sync settings')
 makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja')
+checkdepends=('procps-ng' 'python-pytest')
 install=raye-settings.install
 _commit=54a270cc06d217185423a2fba04594ffe387d14c
 source=("$pkgname::git+https://github.com/Raye-Linux/settings.git#commit=$_commit"
@@ -21,15 +22,21 @@ source=("$pkgname::git+https://github.com/Raye-Linux/settings.git#commit=$_commi
         'raye-settings-commands'
         'raye-settings-commands.hook'
         'raye-go-back-finish.service'
+        'raye-repair.py'
         'test-commands.sh'
-        'test-go-back.sh')
+        'test-go-back.sh'
+        'test-package-files.sh'
+        'test_raye_repair.py')
 sha256sums=('SKIP'
-            '81ff79017809026d1327a0f88d6fbae23015ded4fd809ecfb75be108919cec73'
+            'df5ca1d1cbbbeed32e3a027187baf5933c6a1af05aace5aaae3c4a9fd3cc132a'
             'b7f138d4f41d8f70359effb97c914df91deb78c3be400726f739f85d59d10775'
             'cb8f0d0fbc07f476493dc671bd51c7667ce2532977ae952b8cbc655ab96d3ad9'
             '3d90d426a741d75ed07558391cbe5699571b3aa9d361636be5312a4f32431020'
+            'bbcdf14bdb1b4896e53763304ea87135966c02c0c4bc7da5b5362b2231c3037b'
             '7df09c6cb45d88822c66535ff7c213423344e4ae4cd34a9c53ac5ad4eaee2592'
-            '89605f1c9d3af3a5c246ce1c9c2bf44f6c5ed0a704ea864fdab0d0e48239ffb9')
+            '89605f1c9d3af3a5c246ce1c9c2bf44f6c5ed0a704ea864fdab0d0e48239ffb9'
+            '4a46ff0bd3ebc3df17539d0a93a03da98d181746828ca602fe12ef09d21548fd'
+            '512425a67445c91d0775f904098746c51edc9d6e4a2e169b7e72ecb13baeae2a')
 
 pkgver() {
   cd "$pkgname"
@@ -39,8 +46,17 @@ pkgver() {
 prepare() {
   # Going back to a restore point brings that day's kernel back as well and
   # can lose its power at any moment. Points pacman made have their plain name
-  # in the list.
+  # in the list. The live image is known by mkarchiso's word on the kernel's
+  # command line. The list of apps, their sizes, the drivers, the clean-up and the look for
+  # a broken update read what pacman keeps, not dpkg.
   patch -d "$pkgname" -p1 -i "$srcdir/arch.patch"
+
+  # The system on the About page is Raye Arch and made from Arch Linux, in every
+  # language. The line that thanks the contributors of Raye Linux stays.
+  sed -i -e '/^msgid "Made by the Raye Linux contributors/,/^$/b' -e '/contributors/b' \
+    -e 's/Raye Linux/Raye Arch/g' -e 's/Ubuntu/Arch Linux/g' \
+    "$pkgname"/src/{main.cpp,backends/diskencryption.cpp,qml/pages/system/About{Page,RayeDialog}.qml} \
+    "$pkgname"/data/{org.raye.settings.desktop,search/about.json} "$pkgname"/po/*/raye-settings.po
 
   # Upstream keeps its helper programs in /usr/libexec, which Arch does not
   # use. Every Raye package installs them in /usr/lib/raye and looks there.
@@ -63,11 +79,16 @@ build() {
 check() {
   bash test-commands.sh ./raye-settings-commands "$pkgname/data"
   bash test-go-back.sh "$pkgname/data/libexec/snapshot-restore"
+  bash test-package-files.sh "$pkgname/data/libexec"
+  python -m pytest -q -p no:cacheprovider test_raye_repair.py
 }
 
 
 package() {
   DESTDIR="$pkgdir" cmake --install build
+
+  # Upstream's repairs with apt.
+  install -Dm755 raye-repair.py "$pkgdir/usr/lib/raye/raye-settings/repair"
 
   # Raye's systemsettings and kcmshell6 open Raye Settings. KDE's packages own
   # those names, so a pacman hook puts Raye's there and keeps KDE's beside them.

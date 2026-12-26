@@ -267,6 +267,222 @@
  fi
  
  # only the last system before a go back is kept
+--- a/data/libexec/storage-clean
++++ b/data/libexec/storage-clean
+@@ -6,7 +6,7 @@
+ #   thumbnails  the user's thumbnail cache
+ #   downloads   files in the user's Downloads folder neither changed nor
+ #               opened for DAYS days (only with --older-than)
+-#   apt         downloaded package files in /var/cache/apt/archives
++#   apt         downloaded package files in /var/cache/pacman/pkg
+ #   logs        rotated logs, and journal files archived over 14 days
+ #               ago, in /var/log
+ #   snapshots   restore points (snapper, config "root"), all but the
+@@ -267,14 +267,14 @@
+ # --- apt ---------------------------------------------------------------
+ do_apt() {
+     system_ok apt || return 0
+-    dir=$base/var/cache/apt/archives
+-    set -- \( \( -path "$dir/*.deb" ! -path "$dir/*/*" \) -o -path "$dir/partial/*" \)
++    dir=$base/var/cache/pacman/pkg
++    set -- \( \( -path "$dir/*.pkg.tar*" ! -path "$dir/*/*" \) -o -path "$dir/download-*/*" \)
+     before=$(measure "$dir" "$@")
+     after="0 0"
+     if [ "$apply" = 1 ]; then
+-        # apt-get takes apt's lock: it says no while an update runs
+-        if [ -z "$base" ] && command -v apt-get >/dev/null 2>&1; then
+-            apt-get -qq clean >/dev/null 2>&1 || fail apt busy
++        # not while an update runs: it needs what it just downloaded
++        if [ -e "$base/var/lib/pacman/db.lck" ]; then
++            fail apt busy
+         else
+             remove "$dir" "$@" || fail apt partial
+         fi
+--- a/data/libexec/troubleshoot
++++ b/data/libexec/troubleshoot
+@@ -263,9 +263,10 @@
+         result update-state ok
+     fi
+ 
+-    # an install that stopped half way leaves files here
++    # an install that stopped half way leaves pacman's lock behind
+     begin update-packages
+-    if [ -n "$(ls -A "$root/var/lib/dpkg/updates" 2>/dev/null)" ]; then
++    if [ -n "$(find "$root/var/lib/pacman/db.lck" -mmin +10 2>/dev/null)" ] &&
++        ! pgrep -x 'pacman|raye-update|packagekitd' >/dev/null 2>&1; then
+         problem update-packages repair-updates admin
+     else
+         result update-packages ok
+@@ -342,9 +343,7 @@
+ }
+ 
+ fix_repair_updates() {
+-    # finish what an interrupted install left half done
+-    DEBIAN_FRONTEND=noninteractive timeout 900 dpkg --configure -a --force-confdef --force-confold \
+-        </dev/null >/dev/null 2>&1 || return 1
++    # Raye Update finishes an interrupted install before it looks for updates
+     run systemctl reset-failed raye-update.service raye-update-install.service >/dev/null 2>&1
+     run systemctl enable --now raye-update.timer >/dev/null 2>&1 || return 1
+     # and look for updates again, in the background
+--- a/src/backends/drivers.cpp
++++ b/src/backends/drivers.cpp
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ #include "drivers.h"
++#include "packagetool.h"
+ 
+ #include <QProcess>
+ #include <QRegularExpression>
+@@ -54,7 +55,7 @@
+ 
+ bool DriverUpdates::supported() const
+ {
+-    return !QStandardPaths::findExecutable(QStringLiteral("ubuntu-drivers")).isEmpty();
++    return !QStandardPaths::findExecutable(packageTool("ubuntu-drivers")).isEmpty();
+ }
+ 
+ QList<DriverEntry> DriverUpdates::parseDevices(const QString &output)
+@@ -153,6 +154,10 @@
+     // laptop with two graphics chips
+     if (isNvidia(entry.package))
+         packages << QStringLiteral("nvidia-settings") << QStringLiteral("nvidia-prime");
++    // Also an "opengl-driver" for libglvnd, so pacman would keep it, and with
++    // it the word to leave the card alone.
++    if (entry.package == QLatin1String("raye-nvidia"))
++        packages << QStringLiteral("nvidia-utils");
+     return packages;
+ }
+ 
+@@ -200,6 +205,9 @@
+         }
+         if (isNvidia(e.package) && installed.contains(e.package))
+             nvidiaIn = true;
++        // the one driver there is on Arch, with modules for the Raye kernel
++        if (e.package == QLatin1String("raye-nvidia"))
++            hasProprietaryNvidia = true;
+     }
+ 
+     QList<DriverEntry> out;
+@@ -279,12 +287,12 @@
+     Q_EMIT checkingChanged();
+     // ubuntu-drivers reads the apt cache: a few seconds, so out of the UI
+     // thread, and the two lists one after the other
+-    QProcess *devices = start(this, QStringLiteral("ubuntu-drivers"), {QStringLiteral("devices")});
++    QProcess *devices = start(this, packageTool("ubuntu-drivers"), {QStringLiteral("devices")});
+     m_process = devices;
+     connect(devices, &QProcess::finished, this, [this, devices] {
+         const QString devicesOut = QString::fromUtf8(devices->readAllStandardOutput());
+         devices->deleteLater();
+-        QProcess *list = start(this, QStringLiteral("ubuntu-drivers"), {QStringLiteral("list")});
++        QProcess *list = start(this, packageTool("ubuntu-drivers"), {QStringLiteral("list")});
+         m_process = list;
+         connect(list, &QProcess::finished, this, [this, list, devicesOut] {
+             listed(devicesOut, QString::fromUtf8(list->readAllStandardOutput()));
+@@ -326,12 +334,12 @@
+         Q_EMIT checkingChanged();
+         return;
+     }
+-    QProcess *query = start(this, QStringLiteral("dpkg-query"),
++    QProcess *query = start(this, packageTool("dpkg-query"),
+                             QStringList{QStringLiteral("-W"), QStringLiteral("-f"), QStringLiteral("${Package} ${db:Status-Abbrev}\\n")} + names);
+     connect(query, &QProcess::finished, this, [this, query] {
+         const QStringList installed = parseInstalled(QString::fromUtf8(query->readAllStandardOutput()));
+         query->deleteLater();
+-        QProcess *names = start(this, QStringLiteral("apt-cache"),
++        QProcess *names = start(this, packageTool("apt-cache"),
+                                 {QStringLiteral("pkgnames"), QStringLiteral("linux-modules-nvidia-")});
+         connect(names, &QProcess::finished, this, [this, names, installed] {
+             const QStringList available = QString::fromUtf8(names->readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+--- a/src/backends/installedapps.cpp
++++ b/src/backends/installedapps.cpp
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ #include "installedapps.h"
+ #include "defaultapps.h"
++#include "packagetool.h"
+ 
+ #include <KLocalizedString>
+ #include <QCollator>
+@@ -132,9 +133,16 @@
+             canonical.insert(p, p);
+             asked << p;
+         }
++        // an app under Raye's name for it: its own entry has the owner
++        static const QLatin1String named("/usr/share/raye/app-overrides/");
++        if (p.startsWith(named)) {
++            const QString stock = QLatin1String("/usr/share/") + p.mid(named.size());
++            canonical.insert(stock, p);
++            asked << stock;
++        }
+     }
+     const QHash<QString, QString> found =
+-        InstalledApps::parsePackageOwners(run(QStringLiteral("dpkg-query"), QStringList{QStringLiteral("-S")} + asked).toUtf8());
++        InstalledApps::parsePackageOwners(run(packageTool("dpkg-query"), QStringList{QStringLiteral("-S")} + asked).toUtf8());
+     QHash<QString, QString> owners;
+     for (auto it = found.cbegin(); it != found.cend(); ++it)
+         owners.insert(canonical.value(it.key(), it.key()), it.value());
+@@ -145,7 +153,7 @@
+         packages << a.package;
+     packages.removeDuplicates();
+     const auto info = InstalledApps::parsePackageInfo(
+-        run(QStringLiteral("dpkg-query"),
++        run(packageTool("dpkg-query"),
+             QStringList{QStringLiteral("-W"), QStringLiteral("-f=${binary:Package}\\t${Version}\\t${Installed-Size}\\n")} + packages)
+             .toUtf8());
+     // what the desktop is made of cannot be removed from here (direct and
+@@ -153,15 +161,15 @@
+     QSet<QString> core{QStringLiteral("raye-settings"), QStringLiteral("raye-store"), QStringLiteral("raye-update"),
+                        QStringLiteral("raye-desktop"), QStringLiteral("raye-system"), QStringLiteral("raye-release"),
+                        QStringLiteral("raye-windows-apps"), QStringLiteral("raye-theme"), QStringLiteral("raye-shell"),
+-                       QStringLiteral("plasma-desktop"), QStringLiteral("plasma-workspace"), QStringLiteral("kwin-wayland"),
++                       QStringLiteral("plasma-desktop"), QStringLiteral("plasma-workspace"), QStringLiteral("kwin"),
+                        QStringLiteral("sddm")};
+-    const QString depends = run(QStringLiteral("dpkg-query"),
++    const QString depends = run(packageTool("dpkg-query"),
+                                 {QStringLiteral("-W"), QStringLiteral("-f=${Depends}, ${Pre-Depends}\\n"),
+                                  QStringLiteral("raye-desktop"), QStringLiteral("raye-system"), QStringLiteral("raye-release")});
+     for (const QString &name : InstalledApps::parseDepends(depends))
+         core.insert(name);
+     const QString recursive = run(
+-        QStringLiteral("apt-cache"),
++        packageTool("apt-cache"),
+         {QStringLiteral("depends"), QStringLiteral("--recurse"), QStringLiteral("--no-recommends"),
+          QStringLiteral("--no-suggests"), QStringLiteral("--no-conflicts"), QStringLiteral("--no-breaks"),
+          QStringLiteral("--no-replaces"), QStringLiteral("--no-enhances"),
+@@ -174,13 +182,10 @@
+         a.version = InstalledApps::displayVersion(row.first);
+         a.size = row.second;
+         a.removable = !core.contains(a.package);
+-        for (const QString &list : {a.package + QLatin1String(".list"), a.package + QLatin1String(":amd64.list")}) {
+-            const QFileInfo f(QStringLiteral("/var/lib/dpkg/info/") + list);
+-            if (f.exists()) {
+-                a.installed = f.lastModified();
+-                break;
+-            }
+-        }
++        // pacman writes this when it puts the package in
++        const QFileInfo f(QStringLiteral("/var/lib/pacman/local/%1-%2/desc").arg(a.package, row.first));
++        if (f.exists())
++            a.installed = f.lastModified();
+     }
+     return apps;
+ }
+--- a/src/backends/packagetool.h
++++ b/src/backends/packagetool.h
+@@ -0,0 +1,13 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++
++#include <QFileInfo>
++#include <QString>
++
++// What asks dpkg or apt here is answered by raye-packages, from pacman's
++// database. Without it (in the tests) the name is looked up as it is.
++inline QString packageTool(const char *name)
++{
++    const QString ours = QStringLiteral("/usr/lib/raye/raye-") + QLatin1String(name);
++    return QFileInfo::exists(ours) ? ours : QString::fromLatin1(name);
++}
 --- a/src/backends/recovery.cpp
 +++ b/src/backends/recovery.cpp
 @@ -449,7 +449,7 @@
@@ -278,3 +494,87 @@
              title = i18nc("@info restore point", "Before installing updates or apps");
          else if (description == QLatin1String("timeline"))
              title = i18nc("@info restore point", "Automatic restore point");
+--- a/src/backends/storage.cpp
++++ b/src/backends/storage.cpp
+@@ -76,7 +76,7 @@
+     s.flatpak = {QStringLiteral("/var/lib/flatpak"), data + QStringLiteral("/flatpak")};
+     s.temporary = {{QStringLiteral("trash"), data + QStringLiteral("/Trash")},
+                    {QStringLiteral("thumbnails"), cache + QStringLiteral("/thumbnails")},
+-                   {QStringLiteral("apt"), QStringLiteral("/var/cache/apt/archives")},
++                   {QStringLiteral("apt"), QStringLiteral("/var/cache/pacman/pkg")},
+                    {QStringLiteral("logs"), QStringLiteral("/var/log")}};
+     return s;
+ }
+@@ -272,8 +272,47 @@
+     return total;
+ }
+ 
++// The same from pacman's database: a folder for each package, with its size in
++// "desc" (bytes, under %SIZE%) and its files in "files".
++static PackageSizes pacmanSizes(const QString &database, const std::atomic_bool *cancel)
++{
++    PackageSizes sizes;
++    const QStringList packages = QDir(database).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
++    for (const QString &package : packages) {
++        if (cancel && cancel->load())
++            break;
++        const QString folder = database + QLatin1Char('/') + package;
++        QFile desc(folder + QStringLiteral("/desc"));
++        if (!desc.open(QIODevice::ReadOnly))
++            continue;
++        const QByteArray text = desc.readAll();
++        const QByteArray key("%SIZE%\n");
++        const qsizetype at = text.indexOf(key);
++        const qint64 bytes = at < 0 ? 0 : text.mid(at + key.size(), 24).split('\n').first().toLongLong();
++        if (bytes <= 0)
++            continue;
++        bool app = false;
++        QFile list(folder + QStringLiteral("/files"));
++        if (list.open(QIODevice::ReadOnly)) {
++            while (!app && !list.atEnd()) {
++                const QByteArray line = list.readLine().trimmed();
++                app = line.startsWith("usr/share/applications/") && line.endsWith(".desktop");
++            }
++        }
++        if (app) {
++            sizes.apps += bytes;
++            ++sizes.appPackages;
++        } else {
++            sizes.system += bytes;
++        }
++    }
++    return sizes;
++}
++
+ PackageSizes packageSizes(const QString &statusFile, const QString &infoDir, const std::atomic_bool *cancel)
+ {
++    if (QFileInfo(statusFile).isDir())
++        return pacmanSizes(statusFile, cancel);
+     PackageSizes sizes;
+     QFile file(statusFile);
+     if (!file.open(QIODevice::ReadOnly))
+--- a/src/backends/storage.h
++++ b/src/backends/storage.h
+@@ -66,8 +66,9 @@
+     // (category, folder): documents, pictures, music, videos, downloads, desktop
+     QList<QPair<QString, QString>> folders;
+     QStringList flatpak; // installations, system and user
+-    QString dpkgStatus = QStringLiteral("/var/lib/dpkg/status");
+-    QString dpkgInfo = QStringLiteral("/var/lib/dpkg/info");
++    // a folder: pacman's database, which holds both
++    QString dpkgStatus = QStringLiteral("/var/lib/pacman/local");
++    QString dpkgInfo = dpkgStatus;
+     QString packages = QStringLiteral("/usr"); // where packages put their files
+     // where each clean-up item lives
+     QHash<QString, QString> temporary;
+--- a/src/backends/windowsimport.cpp
++++ b/src/backends/windowsimport.cpp
+@@ -732,7 +732,7 @@
+ {
+     // never from the USB stick: Setup is the place to ask there
+     QFile cmdline(QStringLiteral("/proc/cmdline"));
+-    if (cmdline.open(QIODevice::ReadOnly) && cmdline.readAll().contains("boot=casper"))
++    if (cmdline.open(QIODevice::ReadOnly) && cmdline.readAll().contains("archisobasedir="))
+         return 0;
+     {
+         KConfig config(QStringLiteral("raye-settingsrc"), KConfig::SimpleConfig);
