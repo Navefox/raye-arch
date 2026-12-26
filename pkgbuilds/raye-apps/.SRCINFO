@@ -1,7 +1,7 @@
 pkgbase = raye-apps
 	pkgdesc = Raye's small desktop apps
 	pkgver = 1.0.6.r65.gb1a1044
-	pkgrel = 3
+	pkgrel = 5
 	url = https://github.com/Raye-Linux/apps
 	arch = x86_64
 	license = GPL-3.0-or-later AND LGPL-2.1-or-later AND CC0-1.0
@@ -31,8 +31,10 @@ pkgbase = raye-apps
 	depends = raye-style
 	depends = wayland
 	source = raye-apps::git+https://github.com/Raye-Linux/apps.git#commit=b1a1044bc218a60adc1bf584b9150f12bf6b24ce
+	source = arch.patch
 	source = raye-app-names.hook
 	sha256sums = SKIP
+	sha256sums = 0561ed2e264c1e65e2cf5e2e07072c223e61d1197aadde9dc7516e8912a46a6b
 	sha256sums = b8b8e7a91399df48361e06a446971c0a172c3d30ca6baa2c432b7ebd9d98025c
 
 pkgname = raye-apps

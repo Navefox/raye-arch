@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# Raye Settings, the Store and the password prompt ask dpkg and apt about the
+# installed packages. This answers them from pacman's database, in the form
+# they read. It only reads.
+
+pkgname=raye-packages
+pkgver=1.0
+pkgrel=1
+pkgdesc="Tells Raye's programs about the installed packages"
+arch=('any')
+url="https://github.com/Raye-Linux/raye-arch"
+license=('GPL-3.0-or-later')
+depends=('pacman' 'python')
+checkdepends=('python-pytest')
+source=('raye_packages.py'
+        'test_raye_packages.py')
+sha256sums=('e49dc102adbbbbe03877de9e38a802485d470fae2b9070294df82a8295094bc3'
+            'cb6bce8c012537cb737f1e847fca66fbac3265b9a6547740e8d5f2c5431c471f')
+
+check() {
+  python -m pytest -q -p no:cacheprovider test_raye_packages.py
+}
+
+package() {
+  install -Dm755 raye_packages.py "$pkgdir/usr/lib/raye/raye_packages.py"
+  local _name
+  for _name in raye-packages raye-dpkg-query raye-apt-cache raye-apt-get; do
+    ln -s raye_packages.py "$pkgdir/usr/lib/raye/$_name"
+  done
+}

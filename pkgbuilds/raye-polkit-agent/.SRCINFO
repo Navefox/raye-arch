@@ -1,7 +1,7 @@
 pkgbase = raye-polkit-agent
 	pkgdesc = Raye password prompt for administrator actions
 	pkgver = 1.0.30.r207.g18a7a98
-	pkgrel = 3
+	pkgrel = 4
 	url = https://github.com/Raye-Linux/theme
 	arch = x86_64
 	license = GPL-3.0-or-later
@@ -16,8 +16,11 @@ pkgbase = raye-polkit-agent
 	depends = polkit
 	depends = qt6-base
 	depends = qt6-declarative
+	depends = raye-packages
 	depends = raye-shell
 	source = raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=18a7a9820d635df6eff5ee88123afcc9a1e17e8e
+	source = arch.patch
 	sha256sums = SKIP
+	sha256sums = b37b2ba0f9e600dcad11303ddf38559b874ce39dda6010aa885c7d19641d948c
 
 pkgname = raye-polkit-agent

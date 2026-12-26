@@ -1,0 +1,62 @@
+--- a/session/polkit/src/appinfo.cpp
++++ b/session/polkit/src/appinfo.cpp
+@@ -204,57 +204,12 @@
+     QHash<QString, qsizetype> m_byId;
+ };
+ 
++// raye-packages finds the package a file is from and says who made it.
+ QString publisherOfFile(const QString &path)
+ {
+     if (path.isEmpty())
+         return QString();
+-
+-    QStringList candidates = {path};
+-    const QString canonical = QFileInfo(path).canonicalFilePath();
+-    if (!canonical.isEmpty() && canonical != path)
+-        candidates << canonical;
+-    // dpkg knows a file by the path its package ships, before or after the
+-    // merge of /bin into /usr/bin
+-    for (const QString &p : QStringList(candidates)) {
+-        static const QList<QPair<QString, QString>> merged = {
+-            {QStringLiteral("/usr/bin/"), QStringLiteral("/bin/")},
+-            {QStringLiteral("/usr/sbin/"), QStringLiteral("/sbin/")},
+-            {QStringLiteral("/usr/lib/"), QStringLiteral("/lib/")},
+-        };
+-        for (const auto &[usr, root] : merged) {
+-            if (p.startsWith(usr))
+-                candidates << root + p.mid(usr.size());
+-            else if (p.startsWith(root))
+-                candidates << usr + p.mid(root.size());
+-        }
+-    }
+-
+-    QString package;
+-    for (const QString &p : std::as_const(candidates)) {
+-        package = packageFromSearch(run(QStringLiteral("dpkg-query"), {QStringLiteral("-S"), p}, 2000));
+-        if (!package.isEmpty())
+-            break;
+-    }
+-    if (package.isEmpty())
+-        return QString();
+-
+-    const QString maintainer =
+-        run(QStringLiteral("dpkg-query"), {QStringLiteral("-W"), QStringLiteral("-f=${Maintainer}"), package}, 2000);
+-    const QStringList sources =
+-        installedSources(run(QStringLiteral("apt-cache"), {QStringLiteral("policy"), package}, 4000));
+-    QStringList origins;
+-    for (const QString &source : sources) {
+-        const QString url = source.section(QLatin1Char(' '), 0, 0);
+-        const QString suite = source.section(QLatin1Char(' '), 1, 1);
+-        QString name = releaseFileName(url, suite);
+-        QString release = readSmall(QStringLiteral("/var/lib/apt/lists/") + name);
+-        if (release.isEmpty()) {
+-            name.replace(QLatin1String("_InRelease"), QLatin1String("_Release"));
+-            release = readSmall(QStringLiteral("/var/lib/apt/lists/") + name);
+-        }
+-        origins << releaseOrigin(release);
+-    }
+-    return publisherFor(package, sources, origins, maintainer);
++    return run(QStringLiteral("/usr/lib/raye/raye-packages"), {QStringLiteral("publisher"), path}, 4000).trimmed();
+ }
+ 
+ } // namespace

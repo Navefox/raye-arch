@@ -7,7 +7,7 @@
 
 pkgname=raye-apps
 pkgver=1.0.6.r65.gb1a1044
-pkgrel=3
+pkgrel=5
 pkgdesc="Raye's small desktop apps"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/apps"
@@ -18,8 +18,10 @@ depends=('dconf' 'kconfig' 'kcoreaddons' 'kcrash' 'kdbusaddons' 'kguiaddons' 'ki
 makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja' 'plasma-wayland-protocols' 'python')
 _commit=b1a1044bc218a60adc1bf584b9150f12bf6b24ce
 source=("$pkgname::git+https://github.com/Raye-Linux/apps.git#commit=$_commit"
+        'arch.patch'
         'raye-app-names.hook')
 sha256sums=('SKIP'
+            '0561ed2e264c1e65e2cf5e2e07072c223e61d1197aadde9dc7516e8912a46a6b'
             'b8b8e7a91399df48361e06a446971c0a172c3d30ca6baa2c432b7ebd9d98025c')
 
 pkgver() {
@@ -30,6 +32,10 @@ pkgver() {
 }
 
 prepare() {
+  # The Registry Editor leaves the files of packages alone; pacman knows them.
+  # Developer and test tools that Arch does not pack apart stay out of the menu.
+  patch -d "$pkgname" -p1 -i "$srcdir/arch.patch"
+
   # Upstream keeps its helper programs in /usr/libexec, which Arch does not
   # use. Every Raye package installs them in /usr/lib/raye and looks there.
   grep -rIlZ --exclude-dir=.git '/usr/libexec/raye' "$pkgname" |

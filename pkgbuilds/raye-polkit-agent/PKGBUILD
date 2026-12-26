@@ -7,18 +7,20 @@
 
 pkgname=raye-polkit-agent
 pkgver=1.0.30.r207.g18a7a98
-pkgrel=3
+pkgrel=4
 pkgdesc="Raye password prompt for administrator actions"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/theme"
 license=('GPL-3.0-or-later')
 # The prompt is drawn with the org.raye.signin QML module of raye-shell.
 depends=('glib2' 'glibc' 'inter-font' 'layer-shell-qt' 'libstdc++' 'polkit' 'qt6-base'
-         'qt6-declarative' 'raye-shell')
+         'qt6-declarative' 'raye-packages' 'raye-shell')
 makedepends=('cmake' 'git' 'ninja')
 _commit=18a7a9820d635df6eff5ee88123afcc9a1e17e8e
-source=("raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=$_commit")
-sha256sums=('SKIP')
+source=("raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=$_commit"
+        'arch.patch')
+sha256sums=('SKIP'
+            'b37b2ba0f9e600dcad11303ddf38559b874ce39dda6010aa885c7d19641d948c')
 
 pkgver() {
   cd raye-theme
@@ -28,6 +30,10 @@ pkgver() {
 }
 
 prepare() {
+  # raye-packages knows who made the program that asks. With dpkg gone, all of
+  # them would be of an unknown publisher.
+  patch -d raye-theme -p1 -i "$srcdir/arch.patch"
+
   # Upstream keeps its helper programs in /usr/libexec, which Arch does not
   # use. Every Raye package installs them in /usr/lib/raye and looks there.
   grep -rIlZ --exclude-dir=.git '/usr/libexec/raye' raye-theme/session/polkit |

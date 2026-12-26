@@ -1,0 +1,98 @@
+--- a/identity/identity.json
++++ b/identity/identity.json
+@@ -153,6 +153,19 @@
+     "btop.desktop": {"hidden": true},
+     "htop.desktop": {"hidden": true},
+     "winetricks.desktop": {"hidden": true},
+-    "kde_wacom_tabletfinder.desktop": {"hidden": true}
++    "kde_wacom_tabletfinder.desktop": {"hidden": true},
++    "assistant.desktop": {"hidden": true},
++    "designer.desktop": {"hidden": true},
++    "linguist.desktop": {"hidden": true},
++    "qdbusviewer.desktop": {"hidden": true},
++    "qv4l2.desktop": {"hidden": true},
++    "qvidcap.desktop": {"hidden": true},
++    "vkcube.desktop": {"hidden": true},
++    "vkcubepp.desktop": {"hidden": true},
++    "lstopo.desktop": {"hidden": true},
++    "cups.desktop": {"hidden": true},
++    "hplip.desktop": {"hidden": true},
++    "hp-uiscan.desktop": {"hidden": true},
++    "mpv.desktop": {"hidden": true}
+   }
+ }
+--- a/regedit/src/locations.cpp
++++ b/regedit/src/locations.cpp
+@@ -4,6 +4,8 @@
+ #include "locations.h"
+ #include "edits.h"
+ 
++#include <QDateTime>
++#include <QHash>
+ #include <QDir>
+ #include <QFile>
+ #include <QFileInfo>
+@@ -123,12 +125,46 @@
+ 
+ bool isPackageLeftover(const QString &name)
+ {
+-    static const QRegularExpression leftover(QStringLiteral("\\.(dpkg-[a-z]+|ucf-[a-z]+|merge-error)$"));
++    static const QRegularExpression leftover(QStringLiteral("\\.(pac(new|save|orig)|dpkg-[a-z]+|ucf-[a-z]+|merge-error)$"));
+     return leftover.match(name).hasMatch();
+ }
+ 
++// Whose a file in /etc is. pacman lists the files of a package without their
++// first "/". The lists are read once, and again after packages changed.
++static QString pacmanPackageOf(const QString &path, const QString &root)
++{
++    static QHash<QByteArray, QString> owners;
++    static QString readRoot;
++    static QDateTime readTime;
++    const QDir local(root + QStringLiteral("/var/lib/pacman/local"));
++    const QDateTime changed = QFileInfo(local.path()).lastModified();
++    if (!changed.isValid())
++        return QString();
++    if (readRoot != root || readTime != changed) {
++        owners.clear();
++        const auto packages = local.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
++        for (const QString &name : packages) {
++            QFile f(local.filePath(name + QStringLiteral("/files")));
++            if (!f.open(QIODevice::ReadOnly))
++                continue;
++            const auto lines = f.readAll().split('\n');
++            for (const QByteArray &line : lines) {
++                // the folder is called name-version-release
++                if (line.startsWith("etc/") && !line.contains('\t'))
++                    owners.insert(line, name.section(QLatin1Char('-'), 0, -3));
++            }
++        }
++        readRoot = root;
++        readTime = changed;
++    }
++    return owners.value(QFile::encodeName(path).mid(1));
++}
++
+ QString packageOf(const QString &path, const QString &root)
+ {
++    const QString owner = pacmanPackageOf(path, root);
++    if (!owner.isEmpty())
++        return owner;
+     const QDir info(root + QStringLiteral("/var/lib/dpkg/info"));
+     const QByteArray want = QFile::encodeName(path);
+     const QByteArray withFlag = want + QByteArrayLiteral(" ");
+--- a/regedit/tests/test_registry.cpp
++++ b/regedit/tests/test_registry.cpp
+@@ -175,10 +175,12 @@
+         write("/etc/xdg/mine", "[A]\nb=1\n");
+         write("/etc/xdg/kwinrc.dpkg-dist", "[Windows]\nBorderSnapZone=12\n");
+         write("/etc/systemd/system.conf", "[Manager]\nLogLevel=info\nDefaultEnvironment=\n");
+-        write("/var/lib/dpkg/info/raye-theme.conffiles", "/etc/xdg/kwinrc\n");
++        write("/etc/xdg/kwinrc.pacnew", "[Windows]\nBorderSnapZone=12\n");
++        write("/var/lib/pacman/local/raye-theme-1:1.0.30-12/files", "%FILES%\netc/\netc/xdg/kwinrc\n\n");
+         Registry r;
+         r.tree()->setPlaces(m_config, root);
+         QVERIFY(!r.indexOfPath("HKEY_LOCAL_MACHINE\\Defaults\\kwinrc.dpkg-dist").isValid());
++        QVERIFY(!r.indexOfPath("HKEY_LOCAL_MACHINE\\Defaults\\kwinrc.pacnew").isValid());
+         // straight to the file, never opened: still read only
+         r.select(r.indexOfPath("HKEY_LOCAL_MACHINE\\Defaults\\kwinrc"));
+         QVERIFY(!r.currentWritable());
