@@ -39,7 +39,7 @@ for f in "$pkgs"/*.pkg.tar.zst; do
 done
 
 # Only the newest version of each package stays, in the list and in the folder.
-repo-add --quiet --new --remove --sign --key "$key" "$out/raye.db.tar.zst" "$out"/*.pkg.tar.zst
+repo-add --quiet --new --remove --prevent-downgrade --sign --key "$key" "$out/raye.db.tar.zst" "$out"/*.pkg.tar.zst
 # A web server and most file hosts know no links.
 for f in db files; do
   for end in "" .sig; do
