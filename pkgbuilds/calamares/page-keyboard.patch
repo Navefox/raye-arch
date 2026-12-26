@@ -1,0 +1,20 @@
+--- a/src/libcalamaresui/viewpages/QmlViewStep.cpp
++++ b/src/libcalamaresui/viewpages/QmlViewStep.cpp
+@@ -129,6 +129,9 @@
+ {
+     if ( m_qmlObject )
+     {
++        // The button that led here is in a widget of its own and would keep
++        // the keyboard, whatever the page gives its focus to.
++        m_qmlWidget->setFocus();
+         changeQMLState( QMLAction::Start, m_qmlObject );
+     }
+ }
+@@ -217,6 +220,7 @@
+     {
+         // We're alreay visible! Must have been slow QML loading, and we
+         // passed onActivate already.
++        m_qmlWidget->setFocus();
+         changeQMLState( QMLAction::Start, m_qmlObject );
+     }
+ }
