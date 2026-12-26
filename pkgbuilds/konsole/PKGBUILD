@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# KDE's terminal with Raye's fix for a crash: a line of long emoji or of
+# letters with many marks wrote past the end of its drawing buffers.
+#
+# The package has the name of Arch's own and a release number just above it,
+# so it stands in for that one and gives way to Arch's next version. Raise
+# pkgver here whenever Arch does.
+
+pkgname=konsole
+pkgver=26.12.0
+pkgrel=1.1
+pkgdesc="KDE's terminal, with Raye's fix for lines of long characters"
+arch=('x86_64')
+url="https://apps.kde.org/konsole/"
+license=('GPL-2.0-or-later AND LGPL-2.0-or-later')
+depends=('glibc' 'icu' 'kbookmarks' 'kcolorscheme' 'kconfig' 'kconfigwidgets' 'kcoreaddons'
+         'kcrash' 'kdbusaddons' 'kglobalaccel' 'kguiaddons' 'ki18n' 'kiconthemes' 'kio'
+         'knewstuff' 'knotifications' 'knotifyconfig' 'kparts' 'kpty' 'kservice' 'ktextwidgets'
+         'kwidgetsaddons' 'kwindowsystem' 'kxmlgui' 'libgcc' 'libssh' 'libstdc++' 'qt6-base'
+         'qt6-multimedia')
+makedepends=('cmake' 'extra-cmake-modules' 'kdoctools' 'ninja')
+# One test looks for a running "top".
+checkdepends=('procps-ng')
+source=("https://download.kde.org/stable/release-service/$pkgver/src/$pkgname-$pkgver.tar.xz"{,.sig}
+        '0001-long-clusters-stay-inside-the-line-buffers.patch')
+sha256sums=('91713d56582b28da2545a12498791a40e53ffa1387945e2f23ace7b99ec3e3aa'
+            'SKIP'
+            '2906c41b9e36abaadc64f31ef81d7c09c85774b20cb5adb167c28c24cdd44610')
+# Heiko Becker, who signs the releases, from KDE's list of release keys.
+validpgpkeys=('D81C0CB38EB725EF6691C385BB463350D6EF31EF')
+
+prepare() {
+  patch -d "$pkgname-$pkgver" -Np1 -i "$srcdir/0001-long-clusters-stay-inside-the-line-buffers.patch"
+}
+
+build() {
+  cmake -S "$pkgname-$pkgver" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBEXECDIR=lib \
+    -DBUILD_TESTING=ON
+  cmake --build build
+}
+
+check() {
+  dbus-run-session /usr/bin/env QT_QPA_PLATFORM=offscreen \
+    ctest --test-dir build --output-on-failure --no-tests=error
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}
