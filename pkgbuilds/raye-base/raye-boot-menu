@@ -1,0 +1,38 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Keeps the boot menu in step with what is installed. pacman runs it after a
+# kernel, GRUB or a part of the menu changed (95-raye-boot-menu.hook).
+#
+# The menu a newer GRUB writes can be one that the loader on the EFI partition,
+# put there by an older GRUB, does not understand. So that loader goes first,
+# and when it can't be renewed the old menu stays with the old loader.
+set -u
+root=${RAYE_ROOT:-}
+menu=$root/boot/grub/grub.cfg
+modules=$root/usr/lib/grub/x86_64-efi
+used=$root/boot/grub/x86_64-efi
+esp=$root/boot/efi
+own=$esp/EFI/Raye/grubx64.efi
+# where firmware looks when it forgot its entries
+fallback=$esp/EFI/BOOT/BOOTX64.EFI
+
+# not on the image, and not where another boot loader is in charge
+[ -e "$menu" ] || exit 0
+
+if [ -e "$own" ] && ! cmp -s "$modules/normal.mod" "$used/normal.mod"; then
+    ours=
+    cmp -s "$own" "$fallback" && ours=yes
+    # the firmware's own entry already points at this file
+    if ! grub-install --target=x86_64-efi --efi-directory="$esp" --bootloader-id=Raye --no-nvram; then
+        echo "raye-boot-menu: the boot loader could not be renewed, the menu stays as it is" >&2
+        exit 1
+    fi
+    if [ -n "$ours" ]; then
+        cp -- "$own" "$fallback.new" && mv -f -- "$fallback.new" "$fallback" || {
+            rm -f -- "$fallback.new"
+            echo "raye-boot-menu: $fallback is still the older one" >&2
+        }
+    fi
+fi
+exec update-grub

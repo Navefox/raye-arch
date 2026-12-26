@@ -1,0 +1,13 @@
+# A PC that starts with simpler graphics, because the last driver left the
+# screen black, tries the full ones again with the new driver.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = nvidia-utils
+
+[Action]
+Description = Letting the new graphics driver have its try...
+When = PostTransaction
+Exec = /usr/lib/raye/raye-graphics-retry --driver

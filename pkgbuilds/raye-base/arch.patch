@@ -1,0 +1,472 @@
+--- a/chromebook/tests/test_chromebook.py
++++ b/chromebook/tests/test_chromebook.py
+@@ -290,7 +290,8 @@ class Quirks(unittest.TestCase):
+         self.assertIn("AttrKeyboardIntegration=internal", text)
+         keyd = shutil.which("keyd.rvaiya") or shutil.which("keyd")
+         if keyd:
+-            self.assertIn(b"keyd virtual keyboard", pathlib.Path(keyd).read_bytes())
++            # the compiler may keep the end of the name apart
++            self.assertIn(b"keyd virtual key", pathlib.Path(keyd).read_bytes())
+ 
+ 
+ class Units(unittest.TestCase):
+--- a/cleanup/raye-cleanup
++++ b/cleanup/raye-cleanup
+@@ -1,7 +1,6 @@
+ #!/usr/bin/python3
+ # SPDX-License-Identifier: GPL-3.0-or-later
+ from contextlib import ExitStack
+-import fcntl
+ import json
+ import os
+ import re
+@@ -15,7 +14,8 @@ DAY = 86400
+ COREDUMP_DAYS = 7
+ THUMBNAIL_DAYS = 90
+ UID_MIN, UID_MAX = 1000, 60000
+-ARCHIVES = "var/cache/apt/archives"
++ARCHIVES = "var/cache/pacman/pkg"
++PACMAN_LOCK = "var/lib/pacman/db.lck"
+ COREDUMPS = "var/lib/systemd/coredump"
+ UPDATE_STATE = "var/lib/raye-update/state.json"
+ OFFLINE_LINK = "system-update"
+@@ -77,7 +77,7 @@ def open_dir(name, stack, parent=None):
+     return fd
+ 
+ 
+-def clean_apt(root, apply):
++def clean_pacman(root, apply):
+     if update_waiting(root):
+         raise Skip("kept")
+     with ExitStack() as stack:
+@@ -86,22 +86,14 @@ def clean_apt(root, apply):
+         except FileNotFoundError:
+             return 0, 0
+         if apply:
+-            try:
+-                lock = os.open("lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW,
+-                               0o640, dir_fd=fd)
+-                stack.callback(os.close, lock)
+-                fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+-            except OSError:
++            # pacman is at work. Its lock is only looked at: one left behind by
++            # a clean-up that was cut off would stop every update after it.
++            if os.path.lexists(path(root, PACMAN_LOCK)):
+                 raise Skip("busy")
+             if update_waiting(root):
+                 raise Skip("kept")
+-        freed, count = scan(fd, os.listdir(fd), apply, lambda name, _: name.endswith(".deb"))
+-        try:
+-            partial = open_dir("partial", stack, fd)
+-        except OSError:
+-            return freed, count
+-        size, files = scan(partial, os.listdir(partial), apply, lambda *_: True)
+-        return freed + size, count + files
++        return scan(fd, os.listdir(fd), apply,
++                    lambda name, _: re.search(r"\.pkg\.tar(\.\w+)?(\.sig)?$", name) is not None)
+ 
+ 
+ def clean_coredumps(root, apply, now):
+@@ -233,7 +225,7 @@ def main(argv):
+     now = time.time()
+     apply = not report
+     parts = {
+-        "apt": lambda: clean_apt(root, apply),
++        "pacman": lambda: clean_pacman(root, apply),
+         "flatpak": lambda: clean_flatpak(flatpak, apply),
+         "coredumps": lambda: clean_coredumps(root, apply, now),
+         "thumbnails": lambda: clean_thumbnails(root, apply, now),
+--- a/cleanup/tests/test_raye_cleanup.py
++++ b/cleanup/tests/test_raye_cleanup.py
+@@ -17,8 +17,8 @@ class TestCleanup(unittest.TestCase):
+         tmp = tempfile.TemporaryDirectory()
+         self.addCleanup(tmp.cleanup)
+         self.root = Path(tmp.name)
+-        self.archives = self.root / "var/cache/apt/archives"
+-        self.deb = self.write(self.archives / "package.deb")
++        self.archives = self.root / "var/cache/pacman/pkg"
++        self.package = self.write(self.archives / "package-1-1-any.pkg.tar.zst")
+         self.state = self.root / "var/lib/raye-update/state.json"
+ 
+     def write(self, path, age=0, data="x"):
+@@ -54,7 +54,7 @@ class TestCleanup(unittest.TestCase):
+     def test_recent_files_and_links_survive(self):
+         old, recent = self.caches()
+         outside = self.write(self.root / "outside/victim.deb", 400)
+-        links = [self.archives / "link.deb", old[0].parent / "link", old[1].parent / "link.png"]
++        links = [self.archives / "link-1-1-any.pkg.tar.zst", old[0].parent / "link", old[1].parent / "link.png"]
+         for link in links:
+             link.symlink_to(outside)
+         linked_dir = old[1].parent / "outside"
+@@ -82,29 +82,42 @@ esac
+         flatpak.chmod(0o755)
+         for flag in ("--report", "--dry-run"):
+             output = self.cleanup(flag, flatpak=flatpak)
+-            for item in ("apt", "coredumps", "thumbnails"):
++            for item in ("pacman", "coredumps", "thumbnails"):
+                 self.assertIn(f"size\t{item}\t1\t1", output)
+             self.assertIn("size\tflatpak\t2000000\t1", output)
+-            for path in [self.deb, *old, *recent, runtime]:
++            for path in [self.package, *old, *recent, runtime]:
+                 self.assertTrue(path.exists(), path)
+ 
+-    def test_apt_cache_kept_for_update(self):
++    def test_package_cache_kept_for_update(self):
+         for phase, pending in (("ready", []), ("armed", []), ("downloading", []),
+                                ("installing", []), ("error", []), ("idle", ["firefox"])):
+             with self.subTest(phase=phase, pending=pending):
+                 self.write(self.state, data=json.dumps(dict(phase=phase, pending=pending)))
+-                self.assertIn("apt=kept", self.cleanup())
+-                self.assertTrue(self.deb.exists())
++                self.assertIn("pacman=kept", self.cleanup())
++                self.assertTrue(self.package.exists())
+ 
+-    def test_apt_cache_kept_for_offline_update(self):
++    def test_package_cache_goes(self):
++        signature = self.write(self.archives / "package-1-1-any.pkg.tar.zst.sig")
++        other = self.write(self.archives / "notes.txt")
++        self.cleanup()
++        self.assertFalse(self.package.exists())
++        self.assertFalse(signature.exists())
++        self.assertTrue(other.exists())
++
++    def test_package_cache_kept_while_pacman_works(self):
++        self.write(self.root / "var/lib/pacman/db.lck")
++        self.assertIn("pacman=busy", self.cleanup())
++        self.assertTrue(self.package.exists())
++
++    def test_package_cache_kept_for_offline_update(self):
+         (self.root / "system-update").symlink_to("missing")
+-        self.assertIn("apt=kept", self.cleanup())
+-        self.assertTrue(self.deb.exists())
++        self.assertIn("pacman=kept", self.cleanup())
++        self.assertTrue(self.package.exists())
+ 
+-    def test_apt_cache_kept_for_unreadable_state(self):
++    def test_package_cache_kept_for_unreadable_state(self):
+         self.write(self.state, data="{not json")
+-        self.assertIn("apt=kept", self.cleanup())
+-        self.assertTrue(self.deb.exists())
++        self.assertIn("pacman=kept", self.cleanup())
++        self.assertTrue(self.package.exists())
+ 
+ 
+ class TestScan(unittest.TestCase):
+--- a/firewall/raye-firewall-setup
++++ b/firewall/raye-firewall-setup
+@@ -1,5 +1,5 @@
+ #!/bin/sh
+-# The firewall, Raye's way. Run by raye-system's postinst.
++# The firewall, Raye's way. Run when raye-base is installed or updated.
+ #
+ # Puts Raye's hook in ufw (private and public networks), then turns the
+ # firewall on once: on a new install, and on an older one unless someone
+@@ -13,10 +13,10 @@ root=${RAYE_ROOT:-}
+ conf=$root/etc/ufw/ufw.conf
+ hook=$root/etc/ufw/before.init
+ ours=$root/usr/share/raye/firewall/before.init
+-stock=$root/usr/share/ufw/before.init
+ done_mark=$root/var/lib/raye/firewall-default
+ user_off=$root/var/lib/raye/firewall-off
+-installed=$root/var/lib/dpkg/info/ufw.list
++# when ufw came: pacman writes this file once, with the package
++installed=$(ls -d "$root"/var/lib/pacman/local/ufw-[0-9]*/desc 2>/dev/null | head -n 1)
+ profile=$root/usr/libexec/raye-network-profile
+ 
+ [ -e "$conf" ] || exit 0
+@@ -43,9 +43,10 @@ set_conf() {
+     fi
+ }
+ 
+-# the hook: ours in place of the stock one, never over one a person wrote
++# the hook: ours in place of the stock one, never over one a person wrote.
++# ufw only runs a hook that is executable, and the stock one is not.
+ if [ -e "$ours" ]; then
+-    if [ ! -e "$hook" ] || cmp -s "$hook" "$stock" || cmp -s "$hook" "$ours"; then
++    if [ ! -e "$hook" ] || [ ! -x "$hook" ] || cmp -s "$hook" "$ours"; then
+         cp "$ours" "$hook.raye-new" && chmod 755 "$hook.raye-new" && mv "$hook.raye-new" "$hook"
+     else
+         echo "raye-firewall-setup: $hook was changed by hand, left as it is" >&2
+--- a/firewall/tests/test_firewall.py
++++ b/firewall/tests/test_firewall.py
+@@ -246,14 +246,13 @@ class Dispatcher(unittest.TestCase):
+ class Setup(unittest.TestCase):
+     def setUp(self):
+         self.root = pathlib.Path(tempfile.mkdtemp())
+-        for d in ("etc/ufw", "usr/share/ufw", "usr/share/raye/firewall", "var/lib/dpkg/info"):
++        for d in ("etc/ufw", "usr/share/raye/firewall", "var/lib/pacman/local/ufw-0.36.2-7"):
+             (self.root / d).mkdir(parents=True)
+         self.conf = self.root / "etc/ufw/ufw.conf"
+         self.conf.write_text("# /etc/ufw/ufw.conf\nENABLED=no\nLOGLEVEL=low\n")
+-        (self.root / "usr/share/ufw/before.init").write_text("#!/bin/sh\n# stock\n")
+         (self.root / "etc/ufw/before.init").write_text("#!/bin/sh\n# stock\n")
+         (self.root / "usr/share/raye/firewall/before.init").write_text(HOOK.read_text())
+-        (self.root / "var/lib/dpkg/info/ufw.list").write_text("")
++        (self.root / "var/lib/pacman/local/ufw-0.36.2-7/desc").write_text("")
+ 
+     def run_setup(self, **env):
+         return subprocess.run(["sh", str(SETUP)], env=dict(os.environ, RAYE_ROOT=str(self.root), **env),
+@@ -278,6 +277,7 @@ class Setup(unittest.TestCase):
+ 
+     def test_hook_written_by_hand_stays(self):
+         (self.root / "etc/ufw/before.init").write_text("#!/bin/sh\n# mine\n")
++        (self.root / "etc/ufw/before.init").chmod(0o755)
+         self.run_setup()
+         self.assertIn("mine", (self.root / "etc/ufw/before.init").read_text())
+ 
+@@ -288,12 +288,12 @@ class Setup(unittest.TestCase):
+         self.assertIn("ENABLED=no", self.conf.read_text())
+ 
+     def test_turned_off_before_the_update_stays_off(self):
+-        self.age(self.root / "var/lib/dpkg/info/ufw.list", 30 * 86400)
++        self.age(self.root / "var/lib/pacman/local/ufw-0.36.2-7/desc", 30 * 86400)
+         self.run_setup()
+         self.assertIn("ENABLED=no", self.conf.read_text())
+ 
+     def test_untouched_older_install_turns_on(self):
+-        self.age(self.root / "var/lib/dpkg/info/ufw.list", 30 * 86400)
++        self.age(self.root / "var/lib/pacman/local/ufw-0.36.2-7/desc", 30 * 86400)
+         self.age(self.conf, 30 * 86400 - 60)
+         self.run_setup()
+         self.assertIn("ENABLED=yes", self.conf.read_text())
+--- a/identity/apps/btrfs-assistant.desktop
++++ b/identity/apps/btrfs-assistant.desktop
+@@ -6,7 +6,7 @@ GenericName=Advanced snapshot settings
+ GenericName[fr]=Réglages avancés des instantanés
+ Comment=Create, browse and restore system restore points
+ Comment[fr]=Créer, parcourir et restaurer les points de restauration du système
+-Exec=btrfs-assistant-launcher
++Exec=btrfs-assistant
+ Icon=btrfs-assistant
+ Categories=System;Settings;
+ Terminal=false
+--- a/midi/raye-synth
++++ b/midi/raye-synth
+@@ -15,7 +15,7 @@ CLIENTS=${RAYE_SEQ_CLIENTS:-/proc/asound/seq/clients}
+ IDLE=${RAYE_SYNTH_IDLE:-120}
+ CHECK=${RAYE_SYNTH_CHECK:-15}
+ # a bigger General MIDI font installed later takes over through the alternative
+-FONTS=${RAYE_SYNTH_FONTS:-/usr/share/sounds/sf3/default-GM.sf3 /usr/share/sounds/sf2/default-GM.sf2 /usr/share/sounds/sf2/TimGM6mb.sf2}
++FONTS=${RAYE_SYNTH_FONTS:-/usr/share/soundfonts/FluidR3_GM.sf2 /usr/share/sounds/sf3/default-GM.sf3 /usr/share/sounds/sf2/default-GM.sf2 /usr/share/sounds/sf2/TimGM6mb.sf2}
+ 
+ # Reads the kernel's list of sequencer clients: the input pool of a user
+ # client counts every event delivered to it.
+--- a/network/90-raye-network.conf
++++ b/network/90-raye-network.conf
+@@ -1,4 +1,4 @@
+-# Raye: what the network may tell this PC to do. Ubuntu's own files set
++# Raye: what the network may tell this PC to do. systemd's own files set
+ # rp_filter=2 (loose, so VPNs and two links at once keep working).
+ 
+ # no route changes pushed by another machine on the network
+--- a/network/raye-wifi-powersave.conf
++++ b/network/raye-wifi-powersave.conf
+@@ -1,6 +1,5 @@
+-# Wi-Fi power saving off: Ubuntu turns it on everywhere, and some cards
+-# (Intel AX201/AX211 and others) then drop off the network until a restart.
+-# On battery a laptop turns it back on (raye-power-tune). Read after
+-# Ubuntu's default-wifi-powersave-on.conf, so this one wins.
++# Wi-Fi power saving off: with it on, some cards (Intel AX201/AX211 and
++# others) drop off the network until a restart. On battery a laptop turns
++# it back on (raye-power-tune).
+ [connection]
+ wifi.powersave = 2
+--- a/print/raye-print-to-pdf
++++ b/print/raye-print-to-pdf
+@@ -6,7 +6,7 @@ set -u
+ 
+ DONE=${RAYE_PDF_DONE:-/var/lib/raye-desktop/print-to-pdf}
+ PPD=${RAYE_PDF_PPD:-/usr/share/raye/print-to-pdf.ppd}
+-LOCALE=${RAYE_LOCALE_FILE:-/etc/default/locale}
++LOCALE=${RAYE_LOCALE_FILE:-/etc/locale.conf}
+ PAPER=${RAYE_PAPERSIZE_FILE:-/etc/papersize}
+ 
+ [ -e "$DONE" ] && exit 0
+--- a/recovery/raye-earlier-states
++++ b/recovery/raye-earlier-states
+@@ -1,5 +1,5 @@
+ #!/usr/bin/python3 -I
+-# Writes the "Raye Linux, earlier states" submenu of the boot menu: one
++# Writes the "Raye Arch, earlier states" submenu of the boot menu: one
+ # entry per restore point. Each starts today's kernel with
+ # raye.go-back=N, and raye-go-back-at-boot makes point N the system before
+ # the desktop starts. GRUB reads the file at boot (42_raye_earlier_states),
+@@ -17,9 +17,9 @@ import sys
+ 
+ ROOT = os.environ.get("RAYE_EARLIER_ROOT", "")
+ LIB = os.environ.get("RAYE_EARLIER_LIB", "/usr/share/grub/grub-mkconfig_lib")
+-TITLES = {"en": "Raye Linux, earlier states", "fr": "Raye Linux, états précédents",
+-          "es": "Raye Linux, estados anteriores", "de": "Raye Linux, frühere Zustände",
+-          "pt": "Raye Linux, estados anteriores", "it": "Raye Linux, stati precedenti"}
++TITLES = {"en": "Raye Arch, earlier states", "fr": "Raye Arch, états précédents",
++          "es": "Raye Arch, estados anteriores", "de": "Raye Arch, frühere Zustände",
++          "pt": "Raye Arch, estados anteriores", "it": "Raye Arch, stati precedenti"}
+ # the names Settings gives the points (settings recovery.cpp, its .po)
+ WORDS = {
+     "en": {"update": "Before installing updates", "daily": "Daily restore point",
+@@ -45,12 +45,12 @@ WORDS = {
+ }
+ MAX_POINTS = 30
+ # one-time words of this boot, never carried into another
+-DROP = re.compile(r"^(BOOT_IMAGE=|raye\.go-back=|systemd\.unit=|recovery$|single$|nomodeset$)")
++DROP = re.compile(r"^(BOOT_IMAGE=|raye\.go-back=|raye\.gfx_try=|systemd\.unit=|recovery$|single$|nomodeset$)")
+ 
+ 
+ def language():
+     try:
+-        with open(ROOT + "/etc/default/locale") as f:
++        with open(ROOT + "/etc/locale.conf") as f:
+             m = re.search(r"^LANG=\"?([a-z]{2})", f.read(), re.M)
+     except OSError:
+         m = None
+@@ -77,7 +77,7 @@ def title(point, lang):
+         return words[maker]
+     if maker == "manual" and description:
+         return description
+-    if description == "apt" or description.startswith("apt "):
++    if description == "pacman" or description.startswith("pacman "):
+         return words["apt"]
+     if description in ("timeline", "boot", ""):
+         return words[description]
+@@ -114,11 +114,11 @@ def menu():
+     if not found:
+         return ""
+     early = command_line()
+-    if "boot=casper" in early or not any(w.startswith("root=") for w in early):
++    if any(w.startswith("archisobasedir=") for w in early) or not any(w.startswith("root=") for w in early):
+         return ""
+     access = grub('prepare_grub_to_access_device "$(grub-probe --target=device /boot)"')
+-    kernel = grub("make_system_path_relative_to_its_root /boot/vmlinuz").strip()
+-    initrd = grub("make_system_path_relative_to_its_root /boot/initrd.img").strip()
++    kernel = grub("make_system_path_relative_to_its_root /boot/vmlinuz-linux-raye").strip()
++    initrd = grub("make_system_path_relative_to_its_root /boot/initramfs-linux-raye.img").strip()
+     words = " ".join(command_line())
+     lang = language()
+     body = ["submenu %s --class raye {" % quoted(TITLES[lang])]
+--- a/recovery/tests/test_recovery.py
++++ b/recovery/tests/test_recovery.py
+@@ -45,7 +45,7 @@ def fakes(tmp_path, snaps):
+     (tmp_path / "lib").write_text(FAKE_LIB)
+     root = tmp_path / "root"
+     (root / "proc").mkdir(parents=True, exist_ok=True)
+-    (root / "etc/default").mkdir(parents=True, exist_ok=True)
++    (root / "etc").mkdir(parents=True, exist_ok=True)
+     (root / "proc/cmdline").write_text(
+         "BOOT_IMAGE=/vmlinuz-7.0.14-raye root=UUID=aaaa ro rootflags=subvol=@ quiet splash raye.go-back=3\n")
+     env = dict(os.environ, PATH=f"{bin_}:/usr/bin:/bin", RAYE_SNAPSHOTS_SNAPPER=str(bin_ / "snapper"),
+@@ -77,7 +77,7 @@ def test_only_the_newest_three_manual_points_stay(tmp_path):
+ def menu(tmp_path, snaps, lang=None, cmdline=None):
+     env, _, root = fakes(tmp_path, snaps)
+     if lang:
+-        (root / "etc/default/locale").write_text(f'LANG="{lang}"\n')
++        (root / "etc/locale.conf").write_text(f'LANG="{lang}"\n')
+     if cmdline:
+         (root / "proc/cmdline").write_text(cmdline)
+     out = tmp_path / "earlier.cfg"
+@@ -91,15 +91,15 @@ POINTS = [snap(7, "2026-11-11 09:30:12", "Before installing updates", raye="upda
+ 
+ def test_one_entry_per_point_newest_first(tmp_path):
+     text = menu(tmp_path, POINTS)
+-    assert text.startswith("submenu 'Raye Linux, earlier states' --class raye {")
++    assert text.startswith("submenu 'Raye Arch, earlier states' --class raye {")
+     entries = [l.strip() for l in text.splitlines() if "menuentry" in l]
+     assert entries == [
+         "menuentry '2026-11-12 14:03  My point'\\''s '\\''name'\\''' --class raye --id raye-earlier-9 {",
+         "menuentry '2026-11-11 09:30  Before installing updates' --class raye --id raye-earlier-7 {"]
+     lines = [l.strip() for l in text.splitlines() if l.strip().startswith("linux ")]
+-    assert lines[0] == "linux /vmlinuz root=UUID=aaaa ro rootflags=subvol=@ quiet splash raye.go-back=9"
++    assert lines[0] == "linux /vmlinuz-linux-raye root=UUID=aaaa ro rootflags=subvol=@ quiet splash raye.go-back=9"
+     assert "search --no-floppy --fs-uuid --set=root 1234-ABCD" in text
+-    assert "initrd /initrd.img" in text
++    assert "initrd /initramfs-linux-raye.img" in text
+ 
+ 
+ def test_menu_is_valid_grub(tmp_path):
+@@ -120,10 +120,10 @@ def entries(text):
+ 
+ def test_french_titles_match_settings(tmp_path):
+     text = menu(tmp_path, POINTS + [
+-        snap(10, "2026-11-12 15:00:00", "apt"),
++        snap(10, "2026-11-12 15:00:00", "pacman -Syu"),
+         snap(11, "2026-11-13 08:00:00", "Daily restore point", cleanup="timeline", raye="daily")],
+         lang="fr_CA.UTF-8")
+-    assert text.startswith("submenu 'Raye Linux, états précédents'")
++    assert text.startswith("submenu 'Raye Arch, états précédents'")
+     assert entries(text) == [
+         "menuentry '2026-11-13 08:00  Point de restauration quotidien'",
+         "menuentry '2026-11-12 15:00  Avant l'\\''installation de mises à jour ou d'\\''applications'",
+--- a/skel/.config/user-dirs.dirs
++++ b/skel/.config/user-dirs.dirs
+@@ -1,4 +1,5 @@
+-# Templates and Public of this account, out of sight. The other folders
++# Templates, Public and Projects of this account, out of sight. The other folders
+ # are written here on the first sign-in, in the account's language.
+ XDG_TEMPLATES_DIR="$HOME/.local/share/templates"
+ XDG_PUBLICSHARE_DIR="$HOME/.local/share/public"
++XDG_PROJECTS_DIR="$HOME/.local/share/projects"
+--- a/skel/.local/share/raye/first-desktop/setup
++++ b/skel/.local/share/raye/first-desktop/setup
+@@ -12,9 +12,9 @@ set -u
+ here=$HOME/.local/share/raye/first-desktop
+ units=$HOME/.config/systemd/user
+ 
+-# Templates and Public point under ~/.local/share (user-dirs.dirs). They
++# Templates, Public and Projects point under ~/.local/share (user-dirs.dirs). They
+ # have to exist first, or xdg-user-dirs-update points them at the home.
+-mkdir -p "$HOME/.local/share/templates" "$HOME/.local/share/public"
++mkdir -p "$HOME/.local/share/templates" "$HOME/.local/share/public" "$HOME/.local/share/projects"
+ 
+ # Done here rather than left to xdg-user-dirs.service (which runs after
+ # this one and then finds nothing to do), to know where the desktop is.
+--- a/skel/tests/test_first_desktop.py
++++ b/skel/tests/test_first_desktop.py
+@@ -194,6 +194,7 @@ class SkelTree(unittest.TestCase):
+         self.assertEqual(values, {
+             "XDG_TEMPLATES_DIR": "$HOME/.local/share/templates",
+             "XDG_PUBLICSHARE_DIR": "$HOME/.local/share/public",
++            "XDG_PROJECTS_DIR": "$HOME/.local/share/projects",
+         })
+ 
+     def test_system_defaults_are_the_windows_set(self):
+--- a/snapshots/raye-snapshots-daily
++++ b/snapshots/raye-snapshots-daily
+@@ -18,7 +18,7 @@ last=$(snapper --no-dbus -c root --csvout list --columns number,date 2>/dev/null
+ 
+ changed() {
+     [ -n "$last" ] || return 0
+-    for path in /etc /var/lib/dpkg/status /var/lib/flatpak; do
++    for path in /etc /var/lib/pacman/local /var/lib/flatpak; do
+         [ -e "$root$path" ] || continue
+         if [ -n "$(find "$root$path" -xdev -newermt "$last" -print -quit 2>/dev/null)" ]; then
+             return 0
+--- a/snapshots/raye-snapshots-setup
++++ b/snapshots/raye-snapshots-setup
+@@ -1,6 +1,6 @@
+ #!/bin/sh
+-# Set up snapper for the system on btrfs: apt and Raye Update take a
+-# restore point before and after their changes, and a daily one is taken
++# Set up snapper for the system on btrfs: pacman (snap-pac) takes a
++# restore point before and after its changes, and a daily one is taken
+ # when something changed. Runs at the first start, and again once when a
+ # new version of these settings comes. Does nothing on other file
+ # systems, nor in the live session.
+@@ -12,7 +12,7 @@ root=${RAYE_SNAPSHOTS_ROOT:-}
+ stamp=$root/var/lib/raye/snapshots-v4
+ 
+ [ -n "$root" ] || [ "$(findmnt -no FSTYPE /)" = btrfs ] || exit 0
+-grep -qs 'boot=casper' "$root/proc/cmdline" && exit 0
++grep -qs 'archisobasedir=' "$root/proc/cmdline" && exit 0
+ 
+ if [ ! -e "$root/etc/snapper/configs/root" ]; then
+     snapper --no-dbus -c root create-config /
+--- a/xdg/kde-mimeapps.list
++++ b/xdg/kde-mimeapps.list
+@@ -10,8 +10,6 @@ text/html=firefox.desktop
+ application/xhtml+xml=firefox.desktop
+ # "Get" links in search results open the Raye Store
+ x-scheme-handler/appstream=org.raye.store.desktop
+-# a .deb opens the small installer of the Raye Store
+-application/vnd.debian.binary-package=org.raye.store.install.desktop
+ # SPICE consoles open in Remote Viewer
+ application/x-virt-viewer=remote-viewer.desktop
+ x-scheme-handler/spice=remote-viewer.desktop

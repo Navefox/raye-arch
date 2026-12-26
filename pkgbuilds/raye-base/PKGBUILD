@@ -1,0 +1,256 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# How a Raye system behaves, built from the raye-base tree of the upstream
+# iso repository: restore points and going back to one, the firewall with
+# private and public networks, notices, the sleep guard, printing to PDF,
+# "Restart to Windows", the boot menu that steps down to simpler graphics when
+# the screen stays black, Chromebook keyboards, what a new account starts with
+# and Firefox's defaults. raye-tuning has the performance half of the same tree.
+#
+# Left out, because Arch does it another way: APT and its mirrors, the
+# netplan and initramfs-tools files, the NVIDIA installer and TPM unlocking.
+
+pkgname=raye-base
+pkgver=1.0.47.r284.g39fb37e
+pkgrel=1
+pkgdesc="Raye system behaviour: restore points, firewall, notices, printing and defaults"
+arch=('any')
+url="https://github.com/Raye-Linux/iso"
+license=('GPL-3.0-or-later')
+depends=('avahi' 'bash' 'bolt' 'btrfs-progs' 'coreutils' 'cups' 'efibootmgr'
+         'flatpak' 'fluidsynth' 'gawk' 'grep' 'iptables' 'kconfig' 'kdialog' 'keyd'
+         'libkscreen' 'libnotify' 'networkmanager' 'nss-mdns' 'polkit' 'procps-ng' 'python'
+         'raye-settings' 'sddm' 'sed' 'snap-pac' 'snapper' 'soundfont-fluid' 'systemd' 'ufw'
+         'util-linux' 'xdg-user-dirs')
+makedepends=('git')
+checkdepends=('desktop-file-utils' 'grub' 'python-pytest')
+optdepends=('grub: the boot menu, its safe graphics and the earlier states'
+            'orca: the screen reader Ctrl+Win+Enter turns on'
+            'os-prober: Windows and other systems in the boot menu'
+            'plymouth: messages on the start screen')
+provides=('update-grub')
+conflicts=('update-grub')
+backup=('etc/default/grub.d/50-raye.cfg' 'etc/default/grub.d/63-raye-amdfix.cfg'
+        'etc/firefox/defaults/pref/raye-defaults.js'
+        'etc/xdg/kde-mimeapps.list' 'etc/xdg/krunnerrc' 'etc/xdg/spectaclerc')
+install=raye-base.install
+_commit=39fb37e65f4d381a8421eb456e2c4bd427ea1afa
+source=("raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=$_commit"
+        'arch.patch'
+        'boot-menu.patch'
+        'raye-base-apps.sh'
+        'raye-boot-menu'
+        '95-raye-boot-menu.hook'
+        '95-raye-graphics-driver.hook'
+        'test_raye_boot_menu.py')
+sha256sums=('SKIP'
+            '1631e9cf6e4c7436b233b20631328219a96f7f9858b5f34d5ffddf01b7e91206'
+            '561ae62e3b77f383d0391d44c45b647e89897dfc88feb551f12042ac3c148ab0'
+            'da63b9dd7233118c25d15d0f66cd978346877c3eeb7aedb5b0dc5be2b39d85fd'
+            '4c0fad66609d6687c5fbf2bf982c3c8008895d9a782fd361324a50cf1c3f7556'
+            'ca75171abe699a8ab9feef22d3251e5a596ddabe11c3013b5ee55ec43af0fcf1'
+            '08f896f0c7bc403d81bd66d31089999130cb10fab77878b7db08af46d0f898b8'
+            'a008d8f14db56cc178d1c99c8374a7d155f4aabf2feec26fe9ce91e30dcbfa3c')
+
+pkgver() {
+  cd raye-iso
+  local _version
+  _version=$(sed -n '1s/^raye-base (\(.*\)) .*$/\1/p' packages/raye-base/debian/changelog)
+  printf '%s.r%s.g%s' "$_version" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  cd raye-iso/packages/raye-base/release
+  patch -p1 -i "$srcdir/arch.patch"
+  patch -p1 -i "$srcdir/boot-menu.patch"
+}
+
+check() {
+  cd raye-iso/packages/raye-base
+  # The suites do not depend on each other: they run side by side, and one
+  # that fails shows all it said.
+  {
+    printf 'python -B -m unittest discover -s release/%s/tests\n' \
+      chromebook cleanup crash firewall lightmode midi network notices print sleep \
+      snapshots thunderbolt
+    printf 'python -B -m pytest -q -p no:cacheprovider %s\n' \
+      release/grub/tests/test_*.py release/{recovery,skel}/tests ../../../test_raye_boot_menu.py
+    printf 'sh release/%s\n' \
+      access/tests/test-screen-reader.sh dualboot/tests/test-boot-windows.sh \
+      fsck/tests/test-raye-fsck-message.sh grub/tests/test-raye-update-grub.sh \
+      tuning/tests/test-raye-start-if-needed.sh
+  } | xargs -d '\n' -n 1 -P "$(nproc)" bash -c '
+    if said=$($0 2>&1); then
+      echo "ok: $0 ($(grep -E "^Ran |passed" <<< "$said" | tail -n 1))"
+    else
+      printf "FAILED: %s\n%s\n" "$0" "$said"; exit 1
+    fi'
+}
+
+package() {
+  local _lib="$pkgdir/usr/lib/raye"
+  local _system="$pkgdir/usr/lib/systemd/system"
+  local _user="$pkgdir/usr/lib/systemd/user"
+  local _share="$pkgdir/usr/share"
+  local _xdg="$pkgdir/etc/xdg"
+  cd raye-iso/packages/raye-base/release
+
+  # Restore points, and the way back to one from Settings or the boot menu.
+  install -Dm755 -t "$_lib" snapshots/raye-snapshots-{setup,daily} \
+    recovery/raye-{earlier-states,snapshots-sort,go-back-at-boot}
+  install -Dm644 -t "$_system" snapshots/raye-snapshots.service \
+    snapshots/raye-snapshots-daily.{service,timer} \
+    recovery/raye-{snapshots-changed,go-back-at-boot}.service
+  install -Dm644 -t "$_system/snapperd.service.d" snapshots/snapperd.service.d/raye-background.conf
+  install -Dm755 -t "$pkgdir/usr/lib/snapper/plugins" recovery/50-raye
+  install -Dm755 -t "$pkgdir/etc/grub.d" recovery/grub.d/42_raye_earlier_states
+
+  # The boot menu: hidden while starts go well, a step down to simpler graphics
+  # after two starts that never reached the desktop, and every system on the PC.
+  install -Dm755 -t "$pkgdir/etc/grub.d" grub/{05_raye_boot_picture,09_raye_graphics} \
+    grub/{11_raye_safe_graphics,31_raye_menu_wait,32_raye_other_systems}
+  install -Dm644 -t "$pkgdir/etc/default/grub.d" grub/50-raye.cfg
+  install -Dm644 grub/raye-amdfix.cfg "$pkgdir/etc/default/grub.d/63-raye-amdfix.cfg"
+  install -Dm755 -t "$_lib" grub/raye-{amd-dce,graphics-ok,graphics-retry,grub-titles} \
+    "$srcdir/raye-boot-menu"
+  install -Dm755 grub/raye-update-grub "$pkgdir/usr/bin/update-grub"
+  install -Dm644 -t "$_system" grub/raye-{boot-ok,graphics-ok,graphics-trial}.service
+  install -Dm644 -t "$_share/libalpm/hooks" "$srcdir"/95-raye-{boot-menu,graphics-driver}.hook
+
+  # The firewall, and what the network may ask of this PC.
+  install -Dm755 -t "$_lib" firewall/raye-{network-profile,firewall-setup}
+  install -Dm755 -t "$_share/raye/firewall" firewall/before.init
+  install -Dm755 firewall/50-raye-network-profile \
+    "$pkgdir/usr/lib/NetworkManager/dispatcher.d/50-raye-network-profile"
+  install -Dm755 network/60-raye-wifi-powersave \
+    "$pkgdir/usr/lib/NetworkManager/dispatcher.d/60-raye-wifi-powersave"
+  install -Dm644 -t "$pkgdir/usr/lib/NetworkManager/conf.d" \
+    network/60-raye-wifi-privacy.conf network/raye-wifi-powersave.conf
+  install -Dm644 -t "$pkgdir/usr/lib/sysctl.d" network/90-raye-network.conf
+  install -Dm644 -t "$pkgdir/etc/ufw/applications.d" network/raye-network-discovery
+  install -Dm755 -t "$_lib" netwatch/raye-netwatch
+  install -Dm644 -t "$_system" netwatch/raye-netwatch.service
+
+  # Sleep, start-up and shutdown.
+  install -Dm755 -t "$_lib" sleep/raye-sleep-guard boot/raye-{wait-gpu,greeter-back} \
+    fsck/raye-fsck-message
+  install -Dm755 sleep/raye-sleep-guard.hook "$pkgdir/usr/lib/systemd/system-sleep/raye-sleep-guard"
+  install -Dm644 -t "$_system" sleep/raye-sleep-guard.service boot/raye-greeter-back@.service
+  install -Dm644 -t "$_user" sleep/raye-sleep-notice.service
+  install -Dm644 -t "$_share/raye/sleep-guard" sleep/no-sleep.list
+  install -Dm644 boot/logind-raye.conf "$pkgdir/usr/lib/systemd/logind.conf.d/50-raye.conf"
+  local _dir
+  # PackageKit's installer must stay out of the restart that belongs to Raye
+  # Update: it would find nothing of its own, fail and restart the PC halfway.
+  for _dir in boot/{packagekit-offline-update,sddm,user-runtime-dir@}.service.d \
+              fsck/systemd-fsck@.service.d; do
+    install -Dm644 -t "$_system/${_dir##*/}" "$_dir"/*.conf
+  done
+
+  # A second system next to this one, and devices that plug in.
+  install -Dm755 -t "$_lib" dualboot/raye-{boot-windows,dualboot} thunderbolt/raye-thunderbolt
+  install -Dm755 -t "$pkgdir/usr/bin" dualboot/raye-restart-to-windows
+  install -Dm644 -t "$_system" dualboot/raye-dualboot.service thunderbolt/raye-thunderbolt@.service
+  install -Dm644 -t "$_share/raye/dualboot" dualboot/raye-restart-to-windows.desktop
+  install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" thunderbolt/61-raye-thunderbolt.rules
+  install -Dm644 -t "$_share/polkit-1/actions" dualboot/org.raye.boot-windows.policy \
+    sleep/org.raye.sleep-guard.policy
+
+  # The keyboard and the sound of a Chromebook. keyd maps the keys; without
+  # anything to map it does not start.
+  install -Dm755 -t "$_lib" chromebook/raye-chromebook
+  install -Dm644 -t "$_system" chromebook/raye-chromebook-keys.service
+  install -Dm644 -t "$_user" chromebook/raye-chromebook-sound-tip.service
+  install -Dm644 -t "$_share/libinput" chromebook/50-raye-keyd.quirks
+  install -Dm644 -t "$pkgdir/usr/lib/udev/hwdb.d" chromebook/61-raye-chromebook.hwdb
+  install -Dm644 /dev/stdin "$_system/keyd.service.d/50-raye.conf" <<'CONF'
+[Unit]
+ConditionPathExistsGlob=/etc/keyd/*.conf
+CONF
+
+  # The weekly clean-up.
+  install -Dm755 -t "$_lib" cleanup/raye-cleanup
+  install -Dm644 -t "$_system" cleanup/raye-cleanup.{service,timer}
+  install -Dm644 -t "$pkgdir/usr/lib/tmpfiles.d" cleanup/raye-cleanup.conf
+
+  # What Raye says by itself: a full disk, a low battery, a crash.
+  install -Dm755 -t "$_lib" notices/raye-notices crash/raye-crash-notice
+  install -Dm755 -t "$pkgdir/usr/bin" notices/raye-restart-notice
+  install -Dm644 -t "$_user" notices/raye-notices.{service,timer} crash/raye-crash-notice.service
+  install -Dm644 -t "$_xdg" notices/*.notifyrc
+  install -Dm644 -t "$_share/raye/crash/locale" crash/locale/*.json
+  install -Dm644 crash/raye-pstore.conf "$_system/systemd-pstore.service.d/raye-pstore.conf"
+
+  # Light mode for a PC with little memory: decided early at every start.
+  install -Dm755 -t "$_lib" lightmode/raye-light-mode
+  install -Dm644 -t "$_user" lightmode/raye-light-mode.service
+  install -d "$pkgdir/etc/firefox/defaults/pref"
+  ln -s /run/raye/firefox-low-memory.js "$pkgdir/etc/firefox/defaults/pref/raye-low-memory.js"
+  for _dir in system user; do
+    install -d "$pkgdir/usr/lib/systemd/$_dir-generators"
+    ln -s ../../raye/raye-light-mode "$pkgdir/usr/lib/systemd/$_dir-generators/raye-light-mode"
+  done
+
+  # Print to PDF. A CUPS backend that writes into homes runs as root only
+  # when no one else may run it.
+  install -Dm700 -t "$pkgdir/usr/lib/cups/backend" print/raye-pdf
+  install -Dm755 -t "$_lib" print/raye-pdf-save print/raye-print-to-pdf
+  install -Dm644 -t "$_system" print/raye-print-to-pdf.service
+  install -Dm644 -t "$_share/raye" print/print-to-pdf.ppd
+
+  # The MIDI synthesizer, started when something plays.
+  install -Dm755 -t "$_lib" midi/raye-synth
+  install -Dm644 -t "$_user" midi/raye-synth.service
+
+  # The desktop: X11 helpers only once X11 runs, a readable size on a screen
+  # seen for the first time, the screen reader keys.
+  install -Dm755 -t "$_lib" tuning/raye-{start-if-needed,display-sanity} access/raye-screen-reader
+  for _dir in plasma-{gmenudbusmenuproxy,kaccess,xembedsniproxy}.service.d; do
+    install -Dm644 -t "$_user/$_dir" "tuning/user/$_dir"/*.conf
+  done
+  install -Dm755 -t "$_xdg/Xwayland-session.d" xdg/Xwayland-session.d/50-raye-x11-helpers
+  install -Dm644 -t "$_xdg/autostart" xdg/autostart/raye-display-sanity.desktop
+  install -Dm644 -t "$_share/kglobalaccel" access/org.raye.screen-reader.desktop
+  install -Dm644 -t "$_xdg" xdg/{kde-mimeapps.list,kgpgrc,krunnerrc,spectaclerc}
+  install -Dm644 -t "$pkgdir/etc/firefox/defaults/pref" firefox/raye-defaults.js
+  install -Dm644 -t "$pkgdir/etc/xkb/symbols" xkb/symbols/raye
+  install -Dm644 -t "$pkgdir/etc/xkb/rules" xkb/rules/evdev{,.extras.xml}
+
+  # Plain names for system tools. pacman lets one package own a file, so
+  # they stand in a folder the session looks in first. Without its program
+  # an entry stays out of the menu.
+  local _entry
+  for _entry in btrfs-assistant org.kde.{partitionmanager,kwalletmanager,kmenuedit}; do
+    install -Dm644 -t "$_share/raye/base-entries/applications" "identity/apps/$_entry.desktop"
+  done
+  sed -i 's|^Exec=\([^ ]*\)|TryExec=\1\n&|' "$_share"/raye/base-entries/applications/*.desktop
+  install -Dm644 -t "$_xdg/plasma-workspace/env" "$srcdir/raye-base-apps.sh"
+
+  # What a new account starts with.
+  install -d "$pkgdir/etc/skel"
+  cp -r skel/.config skel/.local "$pkgdir/etc/skel/"
+  find "$pkgdir/etc/skel" -type d -exec chmod 755 {} +
+  find "$pkgdir/etc/skel" -type f -exec chmod 644 {} +
+
+  # Upstream keeps its helpers in /usr/libexec, which Arch does not use.
+  grep -rIlZ '/usr/libexec/' "$pkgdir" | xargs -0r sed -i 's|/usr/libexec/|/usr/lib/raye/|g'
+
+  # Upstream's package turns these on when it is installed. Links in /usr/lib
+  # do the same here; "systemctl mask" turns one off.
+  install -d "$_system"/{graphical,multi-user,sockets,system-update,timers}.target.wants \
+    "$_user/graphical-session.target.wants"
+  ln -s ../raye-{snapshots,go-back-at-boot,sleep-guard,netwatch,dualboot,print-to-pdf}.service \
+    "$_system/multi-user.target.wants/"
+  ln -s ../raye-chromebook-keys.service ../{keyd,ufw,avahi-daemon}.service ../cups.path \
+    "$_system/multi-user.target.wants/"
+  ln -s ../raye-graphics-{ok,trial}.service "$_system/graphical.target.wants/"
+  ln -s ../raye-boot-ok.service "$_system/system-update.target.wants/"
+  ln -s ../cups.socket "$_system/sockets.target.wants/"
+  ln -s ../{raye-cleanup,fstrim}.timer "$_system/timers.target.wants/"
+  ln -s ../raye-{chromebook-sound-tip,notices,crash-notice,sleep-notice,light-mode}.service \
+    "$_user/graphical-session.target.wants/"
+
+  install -Dm644 ../../../LICENSE "$_share/licenses/$pkgname/LICENSE"
+  [[ ! -e $pkgdir/usr/libexec ]]
+}

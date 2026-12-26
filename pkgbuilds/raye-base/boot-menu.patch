@@ -1,0 +1,649 @@
+--- a/grub/09_raye_graphics
++++ b/grub/09_raye_graphics
+@@ -43,6 +43,13 @@ ext2|ext3|ext4|fat) ;;
+ *) exit 0 ;;
+ esac
+ cat <<'GRUB'
++# asked for once by Settings (Recovery, Start-up menu)
++if [ "${menu_show_once}" = 1 ]; then
++  set menu_show_once=
++  if [ "${have_grubenv}" = true ]; then save_env menu_show_once; fi
++  set timeout_style=menu
++  set timeout=30
++fi
+ # the graphics ladder (09_raye_graphics)
+ # the last start never reached the desktop: the hidden menu shows this time
+ if [ "${raye_gfx_fails}" = 1 ]; then
+@@ -82,11 +89,9 @@ else set raye_gfx=
+ fi
+ # The try is counted when a Raye entry starts, not when the menu is read:
+ # starting Windows or the firmware settings twice took the boot screen
+-# away from Raye. Every entry of 10_linux begins with recordfail; this is
+-# the one of 00_header with the count added.
+-function recordfail {
+-  set recordfail=1
+-  if [ -n "${have_grubenv}" ]; then if [ -z "${boot_once}" ]; then save_env recordfail; fi; fi
++# away from Raye. Every entry of 10_linux prepares the screen with
++# load_video, and none that starts another system does.
++function raye_count_start {
+   if [ "${raye_gfx_fails}" = 1 ]; then set raye_gfx_fails=2; else set raye_gfx_fails=1; fi
+   if [ "${have_grubenv}" = true ]; then save_env raye_gfx_fails; fi
+   if [ -n "${raye_gfx_try}" ]; then
+@@ -95,3 +100,10 @@ function recordfail {
+   fi
+ }
+ GRUB
++# load_video as 00_header writes it, with the count added; "Booting ..." goes
++# from the start picture (05_raye_boot_picture)
++"${RAYE_GRUB_HEADER:-${grub_mkconfig_dir:-/etc/grub.d}/00_header}" 2>/dev/null | awk '
++    /^function load_video \{/ { inside = 1 }
++    !inside { next }
++    $0 == "}" { print "  raye_count_start"; print "  clear"; print; exit }
++    { print }'
+--- a/grub/11_raye_safe_graphics
++++ b/grub/11_raye_safe_graphics
+@@ -1,5 +1,5 @@
+ #!/bin/sh
+-# "Raye Linux (safe graphics)": the normal entry once more, with nomodeset.
++# "Raye Arch (safe graphics)": the normal entry once more, with nomodeset.
+ #
+ # Some graphics cards (an AMD RX 550 was the first report) leave the screen
+ # black once their driver takes over. With nomodeset the kernel keeps the
+@@ -35,7 +35,7 @@ GRUB_CMDLINE_LINUX_DEFAULT=$safe GRUB_DISABLE_RECOVERY=true \
+         # the first quoted word is the title, the last one the entry id
+         n = split($0, part, q)
+         if (n < 5) exit
+-        part[2] = "Raye Linux (safe graphics)"
++        part[2] = "Raye Arch (safe graphics)"
+         id = part[n - 1]
+         sub(/^gnulinux-(simple-)?/, "", id)
+         part[n - 1] = "raye-safe-graphics-" id
+--- a/grub/32_raye_other_systems
++++ b/grub/32_raye_other_systems
+@@ -9,7 +9,7 @@
+ # shows the system's own menu, its own kernels and its own options.
+ #
+ # - Windows is left to os-prober, and so is any system os-prober found.
+-# - Raye's own loader (EFI/ubuntu on the EFI partition mounted on
++# - Raye's own loader (EFI/Raye on the EFI partition mounted on
+ #   /boot/efi) is not listed; another Raye on another EFI partition is.
+ # - A signed shim is preferred: with Secure Boot on, shim checks the
+ #   other system's loader the same way the firmware would.
+@@ -77,6 +77,7 @@ pretty() { # folder on the EFI partition, the partition's files
+                 raye*) echo "Raye Linux" ;;
+                 *) echo "Ubuntu" ;;
+             esac ;;
++        Raye) echo "Raye Arch" ;;
+         fedora) echo "Fedora" ;;
+         opensuse) echo "openSUSE" ;;
+         debian) echo "Debian" ;;
+@@ -111,14 +112,14 @@ while read -r node type fs uuid label; do
+         name=${sub%/}
+         name=${name##*/}
+         case $name in BOOT|Boot|boot|Microsoft) continue ;; esac
+-        [ "$node" = "$own" ] && [ "$name" = ubuntu ] && continue
++        [ "$node" = "$own" ] && [ "$name" = Raye ] && continue
+         loader=
+         for f in shimx64.efi shim.efi grubx64.efi; do
+             if [ -f "$sub$f" ]; then loader=$f; break; fi
+         done
+         [ -n "$loader" ] || continue
+         title=$(pretty "$name" "$dir")
+-        [ "$title" = "Raye Linux" ] && title="Raye Linux (other)"
++        [ "$title" = "Raye Arch" ] && title="Raye Arch (other)"
+         printf '%s\t%s\t%s\t%s\n' "$uuid" "$name" "$loader" "$title" >> "$found"
+     done
+ done < "$work/parts"
+--- a/grub/50-raye.cfg
++++ b/grub/50-raye.cfg
+@@ -1,13 +1,19 @@
+-# The boot menu stays hidden while starts go well: Raye starts at once.
+-# It shows for 3 seconds by itself after a start that never reached the
+-# desktop (09_raye_graphics) or that was cut off (recordfail), long enough
+-# to pick "Raye Linux (safe graphics)" (11_raye_safe_graphics) with the
+-# arrow keys, and when Windows is on the disk (31_raye_menu_wait).
+-GRUB_DISTRIBUTOR="Raye Linux"
+-GRUB_TIMEOUT_STYLE=hidden
+-GRUB_TIMEOUT=0
+-GRUB_RECORDFAIL_TIMEOUT=3
+-GRUB_DISABLE_OS_PROBER=false
++# Raye's settings for the boot menu. /etc/default/grub is still the place for
++# your own: these fill in what that file leaves as Arch wrote it. Afterwards:
++#   sudo update-grub
++
++# The menu stays hidden while starts go well: Raye starts at once. It shows
++# for 3 seconds by itself after a start that never reached the desktop
++# (09_raye_graphics), long enough to pick "Raye Arch (safe graphics)"
++# (11_raye_safe_graphics), and when Windows is on the disk (31_raye_menu_wait).
++if [ "${GRUB_TIMEOUT:-5}" = 5 ] && [ "${GRUB_TIMEOUT_STYLE:-menu}" = menu ]; then
++  GRUB_TIMEOUT=0
++  GRUB_TIMEOUT_STYLE=hidden
++fi
++# The firmware's own entries (network, disk, "BootManagerMenuApp") stay out:
++# the other systems of this PC are found by os-prober and 32_raye_other_systems.
++: "${GRUB_DISABLE_BOOTNEXT:=true}"
++
+ # No kernel or system text on the screen while the computer starts, shuts
+ # down, restarts or installs updates: the Raye screen stays up. Esc on that
+ # screen still shows the details.
+@@ -26,4 +32,12 @@ GRUB_DISABLE_OS_PROBER=false
+ #                          instead of freezing for good
+ #   $raye_gfx              the graphics ladder (09_raye_graphics): empty, or
+ #                          amdgpu.dc=0, or nomodeset, chosen by the boot menu
+-GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 systemd.show_status=error vt.global_cursor_default=0 panic=30 \$raye_gfx"
++# A word that is there already keeps the value it has.
++for _raye_word in quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 \
++    systemd.show_status=error vt.global_cursor_default=0 panic=30 "\$raye_gfx"; do
++  case " $GRUB_CMDLINE_LINUX_DEFAULT " in
++    *" ${_raye_word%%=*} "* | *" ${_raye_word%%=*}="*) ;;
++    *) GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT:+$GRUB_CMDLINE_LINUX_DEFAULT }$_raye_word" ;;
++  esac
++done
++unset _raye_word
+--- a/grub/raye-graphics-ok
++++ b/grub/raye-graphics-ok
+@@ -39,6 +39,7 @@ TRIAL_TRIES=${RAYE_GFX_TRIAL_TRIES:-36}
+ CMDLINE=${RAYE_CMDLINE:-/proc/cmdline}
+ SEEN=${RAYE_GFX_SEEN:-/run/raye-graphics-ok.seen}
+ BOOT=${RAYE_BOOT_DIR:-/boot}
++MODULES=${RAYE_MODULES_DIR:-/usr/lib/modules}
+ DEFAULTS=${RAYE_GRUB_DEFAULTS:-/etc/default}
+ AMD_DCE=${RAYE_AMD_DCE:-/usr/libexec/raye-amd-dce}
+ UPDATE=${RAYE_SYSTEM_UPDATE:-/system-update}
+@@ -72,9 +73,14 @@ users_own_words() {
+         grep -q -E '(^|[^[:alnum:]_.])(nomodeset([^[:alnum:]_.]|$)|amdgpu\.dc=)'
+ }
+ 
+-# the kernel the boot menu starts by default: the newest one
++# the kernel the next start uses: the newest one. The files in /boot keep
++# their name from one version to the next, the folders of modules do not
+ newest_kernel() {
+-    ls "$BOOT"/vmlinuz-* 2>/dev/null | sed 's|.*/vmlinuz-||' | sort -V | tail -n 1
++    for kernel in "$MODULES"/*/vmlinuz; do
++        [ -e "$kernel" ] || continue
++        kernel=${kernel%/vmlinuz}
++        echo "${kernel##*/}"
++    done | sort -V | tail -n 1
+ }
+ 
+ arm() {
+@@ -121,7 +127,7 @@ case $cmdline in
+ *" raye.gfx_try=0 "*) tried=0 ;;
+ *" raye.gfx_try=1 "*) tried=1 ;;
+ esac
+-# "Raye Linux (safe graphics)" picked from the menu: nomodeset on the line,
++# "Raye Arch (safe graphics)" picked from the menu: nomodeset on the line,
+ # so nothing was tried. The trial waits for the next start.
+ if [ -n "$tried" ]; then
+     case $cmdline in
+--- a/grub/raye-grub-titles
++++ b/grub/raye-grub-titles
+@@ -9,6 +9,10 @@
+ # recordfail state hang off them) and the classes (the icons of the boot
+ # theme) come out byte for byte the same.
+ #
++# The normal entry also loses its "Loading Linux ..." lines: they would stand
++# on the start picture. The advanced entries keep them, for whoever looks for
++# what goes wrong.
++#
+ #   raye-grub-titles [/boot/grub/grub.cfg]
+ #
+ # Two systems of the same name keep their partition, or there would be no
+@@ -68,6 +72,8 @@ function plain(t,   out) {
+     gsub(/ \(on \/dev\/[^)]+\)/, "", out)
+     # "Windows Boot Manager" is the firmware's words, not a name
+     sub(/Windows Boot Manager/, "Windows", out)
++    # 10_linux adds "Linux" to every name
++    sub(/Raye Arch Linux/, "Raye Arch", out)
+     return out
+ }
+ 
+@@ -85,7 +91,13 @@ NR == FNR {
+ }
+ 
+ {
+-    if (!is_entry($0)) { print; next }
++    if (!is_entry($0)) {
++        if ($0 == "}") quiet = 0
++        if (quiet && $0 ~ /^[ \t]+echo[ \t]/) print ""
++        else print
++        next
++    }
++    quiet = $0 ~ /gnulinux-simple-/
+     t = title_of($0)
+     if (t == "") { print; next }
+     new = plain(t)
+--- a/grub/raye-update-grub
++++ b/grub/raye-update-grub
+@@ -1,23 +1,23 @@
+ #!/bin/sh
+-# Raye's update-grub: the real one, then plain names in the menu.
++# update-grub writes the boot menu again: grub-mkconfig, then plain names.
+ #
+-# This takes the place of the base system's update-grub, which is kept
+-# as update-grub.ubuntu. Every kernel update calls it, so two things
+-# matter more than the names: the real one runs first and with the same
++# Every kernel update calls it (95-raye-boot-menu.hook), so two things
++# matter more than the names: grub-mkconfig runs first and with the same
+ # arguments, and a failure of the title pass never fails the update. A
+ # menu with the plumbing in its names still starts the computer; no menu
+ # at all does not.
+ set -eu
+ 
+-real=/usr/sbin/update-grub.ubuntu
++real=/usr/bin/grub-mkconfig
+ titles=/usr/libexec/raye-grub-titles
+ 
+ if [ ! -x "$real" ]; then
+-    echo "raye-update-grub: $real is missing, falling back to grub-mkconfig" >&2
+-    grub-mkconfig -o /boot/grub/grub.cfg
+-else
+-    "$real" "$@"
++    echo "raye-update-grub: $real is missing, install the package grub" >&2
++    exit 1
+ fi
++# without a file to write to, grub-mkconfig only prints the menu
++[ $# -gt 0 ] || set -- -o /boot/grub/grub.cfg
++"$real" "$@"
+ 
+ if [ ! -x "$titles" ]; then
+     echo "raye-update-grub: $titles is missing, the menu keeps the names grub wrote" >&2
+--- a/grub/tests/test-raye-update-grub.sh
++++ b/grub/tests/test-raye-update-grub.sh
+@@ -1,5 +1,5 @@
+ #!/bin/sh
+-# Checks release/grub/raye-update-grub: the real update-grub runs first
++# Checks release/grub/raye-update-grub: grub-mkconfig runs first
+ # and unchanged, the title pass runs after, and a title pass that fails
+ # never fails a kernel update.
+ #
+@@ -13,10 +13,10 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/raye-ug.XXXXXX")
+ trap 'rm -r -f -- "$work"' EXIT INT TERM
+ failures=0
+ 
+-mkdir -p "$work/usr/sbin" "$work/usr/libexec" "$work/bin"
++mkdir -p "$work/usr/bin" "$work/usr/libexec"
+ # The script names absolute paths, so run it against a copy pointed at
+ # our stand-ins: that is the whole of what we change.
+-sed -e "s|^real=.*|real=$work/usr/sbin/update-grub.ubuntu|" \
++sed -e "s|^real=.*|real=$work/usr/bin/grub-mkconfig|" \
+     -e "s|^titles=.*|titles=$work/usr/libexec/raye-grub-titles|" \
+     "$script" > "$work/raye-update-grub"
+ 
+@@ -50,20 +50,20 @@ expect() { # name, wanted exit, wanted trace
+ }
+ 
+ # --- both there: the real one, then the titles
+-stub "$work/usr/sbin/update-grub.ubuntu" 0 real
++stub "$work/usr/bin/grub-mkconfig" 0 real
+ stub "$work/usr/libexec/raye-grub-titles" 0 titles
+-check; expect "the real update-grub runs before the title pass" 0 "real 
++check; expect "the real one runs before the title pass" 0 "real -o /boot/grub/grub.cfg
+ titles "
+ 
+ # --- arguments are handed on untouched
+-check -o /boot/grub/grub.cfg
+-expect "the arguments reach the real one" 0 "real -o /boot/grub/grub.cfg
++check -o /boot/grub/other.cfg
++expect "the arguments reach the real one" 0 "real -o /boot/grub/other.cfg
+ titles "
+ 
+ # --- the title pass fails: the update must still succeed, and say so
+ stub "$work/usr/libexec/raye-grub-titles" 1 titles
+ check
+-expect "a failed title pass does not fail the update" 0 "real 
++expect "a failed title pass does not fail the update" 0 "real -o /boot/grub/grub.cfg
+ titles "
+ if grep -q "keeps the names grub wrote" "$work/err"; then
+     echo "ok   and it says so instead of going quiet"
+@@ -72,16 +72,16 @@ else
+ fi
+ 
+ # --- the real one fails: nothing else runs, and the failure shows
+-stub "$work/usr/sbin/update-grub.ubuntu" 2 real
++stub "$work/usr/bin/grub-mkconfig" 2 real
+ stub "$work/usr/libexec/raye-grub-titles" 0 titles
+ check
+-expect "a failed update-grub stops there and fails" 2 "real "
++expect "a failed update-grub stops there and fails" 2 "real -o /boot/grub/grub.cfg"
+ 
+ # --- the title pass is not installed yet
+-stub "$work/usr/sbin/update-grub.ubuntu" 0 real
++stub "$work/usr/bin/grub-mkconfig" 0 real
+ rm -f "$work/usr/libexec/raye-grub-titles"
+ check
+-expect "no title pass: the update still works" 0 "real "
++expect "no title pass: the update still works" 0 "real -o /boot/grub/grub.cfg"
+ 
+ echo
+ if [ "$failures" = 0 ]; then echo "all good"; else echo "$failures failed"; exit 1; fi
+--- a/grub/tests/test_graphics_ladder.py
++++ b/grub/tests/test_graphics_ladder.py
+@@ -15,7 +15,12 @@ def ladder_code(tmp_path, fs="ext4"):
+     probe = tmp_path / "probe"
+     probe.write_text(f"#!/bin/sh\necho {fs}\n")
+     probe.chmod(0o755)
+-    return subprocess.run(["sh", str(LADDER)], env={"PATH": "/usr/bin:/bin", "grub_probe": str(probe)},
++    header = tmp_path / "00_header"
++    header.write_text("#!/bin/sh\ncat <<'EOF'\nfunction savedefault {\n  set x=1\n}\n"
++                      "function load_video {\n  insmod all_video\n}\nload_video\nEOF\n")
++    header.chmod(0o755)
++    return subprocess.run(["sh", str(LADDER)], env={"PATH": "/usr/bin:/bin", "grub_probe": str(probe),
++                                                    "RAYE_GRUB_HEADER": str(header)},
+                           capture_output=True, text=True, check=True).stdout
+ 
+ 
+@@ -92,12 +97,14 @@ def run_grub(code, env):
+ 
+ def start_raye(code, env):
+     """GRUB reads its menu, then the Raye entry runs; every Linux entry of
+-    10_linux starts with recordfail."""
+-    return run_grub(code + "\nrecordfail\n", env)
++    10_linux prepares the screen with load_video."""
++    return run_grub(code + "\nload_video\n", env)
+ 
+ 
+ def test_the_kernel_line_carries_the_ladder():
+-    assert re.search(r'GRUB_CMDLINE_LINUX_DEFAULT="[^"]*\\\$raye_gfx"', CFG.read_text())
++    out = subprocess.run(["sh", "-c", '. "$1"; printf %s "$GRUB_CMDLINE_LINUX_DEFAULT"', "sh", str(CFG)],
++                         capture_output=True, text=True, check=True).stdout
++    assert out.split()[-1] == "$raye_gfx"
+ 
+ 
+ def test_nothing_is_written_where_grub_cannot_save(tmp_path):
+@@ -192,8 +199,18 @@ def test_the_menu_shows_after_a_start_that_never_reached_the_desktop(tmp_path):
+     assert (env["timeout_style"], env["timeout"]) == ("hidden", "0")
+ 
+ 
++def test_settings_can_ask_for_the_menu_once(tmp_path):
++    code = ladder_code(tmp_path)
++    env = {"have_grubenv": "true", "timeout_style": "hidden", "timeout": "0", "menu_show_once": "1"}
++    start_raye(code, env)
++    assert (env["timeout_style"], env["timeout"]) == ("menu", "30")
++    assert env["menu_show_once"] == "" and "menu_show_once" in env["saved_vars"]
++    env.update(timeout_style="hidden", timeout="0", raye_gfx_fails="0")
++    start_raye(code, env)
++    assert (env["timeout_style"], env["timeout"]) == ("hidden", "0")
++
++
+ def test_a_longer_menu_wait_is_kept(tmp_path):
+-    # recordfail already asked for its own wait
+     code = ladder_code(tmp_path)
+     env = {"have_grubenv": "true", "raye_gfx_fails": "1", "timeout": "5"}
+     start_raye(code, env)
+@@ -240,31 +257,29 @@ def test_picking_another_system_counts_no_try(tmp_path):
+     assert env["raye_gfx_fails"] == "1" and env["raye_gfx"] == ""
+ 
+ 
+-def test_the_raye_entry_still_records_its_start(tmp_path):
+-    code = ladder_code(tmp_path)
+-    env = {"have_grubenv": "true"}
+-    start_raye(code, env)
+-    assert env["recordfail"] == "1"
+-    assert {"recordfail", "raye_gfx_fails"} <= env["saved_vars"]
+-    # grub-reboot: the one-time start does not mark the saved default as failed
+-    env = {"have_grubenv": "true", "boot_once": "true"}
+-    start_raye(code, env)
+-    assert "recordfail" not in env["saved_vars"]
+-    assert "raye_gfx_fails" in env["saved_vars"]
+-
+-
+-def test_recordfail_keeps_the_stock_body():
++def test_load_video_keeps_the_body_grub_gives_it(tmp_path):
++    # the real 00_header of this system: its function comes back whole, with
++    # the count at its end, and GRUB can read it
+     header = Path("/etc/grub.d/00_header")
+     if not header.exists():
+         import pytest
+         pytest.skip("no /etc/grub.d/00_header here")
+-    stock = header.read_text().replace("\\$", "$")
+-    m = re.search(r"function recordfail \{\n(.*?)\n(?:EOF|\})", stock, re.S)
+-    assert m
+-    ours = (GRUB / "09_raye_graphics").read_text()
+-    for line in m.group(1).splitlines():
+-        if line.strip():
+-            assert line in ours, line
++    probe = tmp_path / "probe"
++    probe.write_text("#!/bin/sh\necho ext4\n")
++    probe.chmod(0o755)
++    env = {"PATH": "/usr/bin:/bin", "grub_probe": str(probe), "pkgdatadir": "/usr/share/grub"}
++    body = re.compile(r"^function load_video \{\n(.*?)^\}$", re.S | re.M)
++    stock = body.search(subprocess.run([str(header)], capture_output=True, text=True, env=env).stdout)
++    code = subprocess.run(["sh", str(LADDER)], capture_output=True, text=True, check=True, env=env).stdout
++    assert stock and body.search(code).group(1) == stock.group(1) + "  raye_count_start\n  clear\n"
++    subprocess.run(["grub-script-check"], input=code, text=True, check=True)
++
++
++def test_what_grub_calls_itself_counts_nothing(tmp_path):
++    # 00_header calls load_video too, for the menu: before the count is in it
++    code = ladder_code(tmp_path)
++    assert code.count("function load_video {") == 1
++    assert not re.search(r"^\s*load_video", code, re.M)
+ 
+ 
+ def ladder_levels(tmp_path, env):
+--- a/grub/tests/test_graphics_trial.py
++++ b/grub/tests/test_graphics_trial.py
+@@ -105,7 +105,10 @@ def box(tmp_path, grubenv, sessions=None, cmdline="quiet splash", fs="ext4", dce
+     boot = tmp_path / "boot"
+     boot.mkdir(exist_ok=True)
+     for k in kernels:
+-        (boot / f"vmlinuz-{k}").write_text("")
++        folder = tmp_path / "modules" / k
++        folder.mkdir(parents=True, exist_ok=True)
++        (folder / "vmlinuz").write_text("")
++    (boot / "vmlinuz-linux-raye").write_text("")
+     (tmp_path / "grubenv").write_text("# GRUB Environment Block\n" + "".join(f"{k}={v}\n" for k, v in grubenv.items()))
+     (tmp_path / "cmdline").write_text(cmdline + "\n")
+     (tmp_path / "default").mkdir(exist_ok=True)
+@@ -113,6 +116,7 @@ def box(tmp_path, grubenv, sessions=None, cmdline="quiet splash", fs="ext4", dce
+     return {"PATH": f"{tmp_path}:/usr/bin:/bin", "LOGINCTL": str(lc),
+             "RAYE_GRUBENV": str(tmp_path / "grubenv"), "RAYE_CMDLINE": str(tmp_path / "cmdline"),
+             "RAYE_GFX_SEEN": str(tmp_path / "seen"), "RAYE_BOOT_DIR": str(boot),
++            "RAYE_MODULES_DIR": str(tmp_path / "modules"),
+             "RAYE_GRUB_DEFAULTS": str(tmp_path / "default"), "RAYE_AMD_DCE": str(tmp_path / "dce"),
+             "RAYE_SYSTEM_UPDATE": str(tmp_path / "system-update"), "grub_probe": str(tmp_path / "grub-probe"),
+             "RAYE_REBOOT": str(tmp_path / "reboot"), "RAYE_GFX_TRIES": "2", "RAYE_GFX_TRIAL_TRIES": "2",
+--- a/grub/tests/test_grub_titles.py
++++ b/grub/tests/test_grub_titles.py
+@@ -79,6 +79,27 @@ def test_raye_is_left_alone():
+     assert titles(out) == ["Raye Linux"]
+ 
+ 
++def test_only_the_normal_entry_starts_without_words(tmp_path):
++    cfg = tmp_path / "grub.cfg"
++    entry = ("menuentry 'Raye' $menuentry_id_option 'gnulinux-%s-1' {\n\techo\t'Loading Linux ...'\n"
++             "\tlinux\t/vmlinuz\n}\n")
++    cfg.write_text(entry % "simple" + entry % "linux-raye-advanced")
++    subprocess.run(["sh", str(SCRIPT), str(cfg)], check=True)
++    assert cfg.read_text() == (entry % "simple").replace("\techo\t'Loading Linux ...'", "") \
++        + entry % "linux-raye-advanced"
++
++
++def test_the_arch_edition_says_its_name(tmp_path):
++    # 10_linux makes "Raye Arch Linux" out of GRUB_DISTRIBUTOR="Raye Arch"
++    cfg = tmp_path / "grub.cfg"
++    cfg.write_text((FIXTURES / "grub.cfg.alone").read_text().replace("'Raye Linux", "'Raye Arch Linux")
++                   + "submenu 'Advanced options for Raye Arch Linux' {\n\ttrue\n}\n")
++    before = bootlines(cfg.read_text())
++    subprocess.run(["sh", str(SCRIPT), str(cfg)], check=True)
++    assert titles(cfg.read_text()) == ["Raye Arch", "Advanced options for Raye Arch"]
++    assert bootlines(cfg.read_text()) == before
++
++
+ # ------------------------------------------------- two of the same, told apart
+ 
+ 
+--- a/grub/tests/test_other_systems.py
++++ b/grub/tests/test_other_systems.py
+@@ -57,8 +57,7 @@ def entries(text):
+     return [l for l in text.splitlines() if l.startswith("menuentry ")]
+ 
+ 
+-RAYE_ESP = {"EFI/ubuntu/shimx64.efi": "x", "EFI/ubuntu/grubx64.efi": "x",
+-            "EFI/BOOT/BOOTX64.EFI": "x", "EFI/ubuntu/grub.cfg": "search.fs_uuid b007 root\n"}
++RAYE_ESP = {"EFI/Raye/grubx64.efi": "x", "EFI/BOOT/BOOTX64.EFI": "x"}
+ 
+ 
+ def raye_alone():
+@@ -102,13 +101,23 @@ def test_another_raye_on_its_own_efi_partition_is_offered_by_name(tmp_path):
+              ("/dev/sda4", ESP, "vfat", "CCCC-3333", ""),
+              ("/dev/sda5", LINUX, "ext4", "b007", "raye_boot"),
+              ("/dev/sda6", LINUX, "btrfs", "r007", "raye")]
+-    old = {"EFI/ubuntu/shimx64.efi": "x", "EFI/ubuntu/grub.cfg": "search.fs_uuid b0a0 root\n",
+-           "EFI/BOOT/BOOTX64.EFI": "x"}
++    old = {"EFI/Raye/grubx64.efi": "x", "EFI/BOOT/BOOTX64.EFI": "x"}
+     out = run(tmp_path, parts, {"/dev/sda1": old, "/dev/sda4": RAYE_ESP}, own="/dev/sda4")
+     e = entries(out)
+-    assert len(e) == 1 and "'Raye Linux (sda3)'" not in e[0]
+-    assert e[0].startswith("menuentry 'Raye Linux (other)' --class raye")
+-    assert "--set=root AAAA-1111" in out and "chainloader /EFI/ubuntu/shimx64.efi" in out
++    assert len(e) == 1
++    assert e[0].startswith("menuentry 'Raye Arch (other)' --class raye")
++    assert "--set=root AAAA-1111" in out and "chainloader /EFI/Raye/grubx64.efi" in out
++
++
++def test_raye_linux_on_ubuntu_is_offered_by_name(tmp_path):
++    # the edition made from Ubuntu keeps its loader in EFI/ubuntu, also on the
++    # same EFI partition as this one
++    parts = raye_alone() + [("/dev/sda5", LINUX, "ext4", "b0a0", "raye_boot")]
++    both = dict(RAYE_ESP, **{"EFI/ubuntu/shimx64.efi": "x",
++                             "EFI/ubuntu/grub.cfg": "search.fs_uuid b0a0 root\n"})
++    out = run(tmp_path, parts, {"/dev/sda1": both})
++    assert entries(out)[0].startswith("menuentry 'Raye Linux' --class raye")
++    assert "chainloader /EFI/ubuntu/shimx64.efi" in out
+ 
+ 
+ def test_a_real_ubuntu_is_named_ubuntu(tmp_path):
+--- a/grub/tests/test_quiet_screen.py
++++ b/grub/tests/test_quiet_screen.py
+@@ -87,71 +87,28 @@ def test_console_level_after_start():
+     assert int(level[3]) <= 3
+ 
+ 
+-POSTINST = TOP / "debian" / "raye-system.postinst"
+-
+-
+-def grub_block(tmp_path):
+-    """The update-grub part of raye-system.postinst, pointed at tmp_path."""
+-    lines = POSTINST.read_text().splitlines()
+-    start = next(i for i, l in enumerate(lines) if "50-raye.cfg (no text on screen)" in l)
+-    end = next(i for i in range(start, len(lines)) if lines[i] == "    fi")
+-    text = "\n".join(lines[start:end + 1])
+-    for path in ("/boot/grub/grub.cfg", "/usr/sbin/update-grub"):
+-        text = text.replace(path, str(tmp_path) + path)
+-    text = text.replace("update-grub;", str(tmp_path) + "/usr/sbin/update-grub;")
+-    return 'DPKG_ROOT=""\n' + text.replace('"$DPKG_ROOT/', '"' + str(tmp_path) + "/")
+-
+-
+-def grub_system(tmp_path, cfg):
+-    (tmp_path / "boot/grub").mkdir(parents=True)
+-    (tmp_path / "boot/grub/grub.cfg").write_text("menu\n")
+-    (tmp_path / "usr/sbin").mkdir(parents=True)
+-    ug = tmp_path / "usr/sbin/update-grub"
+-    ug.write_text(f'#!/bin/sh\necho run >> "{tmp_path}/runs"\n')
+-    ug.chmod(0o755)
+-    (tmp_path / "etc/default/grub.d").mkdir(parents=True)
+-    (tmp_path / "etc/default/grub.d/50-raye.cfg").write_text(cfg)
+-
+-
+-def runs(tmp_path):
+-    p = tmp_path / "runs"
+-    return len(p.read_text().splitlines()) if p.exists() else 0
+-
+-
+-def test_new_command_line_reaches_the_menu(tmp_path):
+-    grub_system(tmp_path, CFG.read_text())
+-    block = grub_block(tmp_path)
+-    subprocess.run(["sh", "-e", "-c", block], check=True)
+-    assert runs(tmp_path) == 1
+-    # same file at the next upgrade: the menu is left alone
+-    subprocess.run(["sh", "-e", "-c", block], check=True)
+-    assert runs(tmp_path) == 1
+-    (tmp_path / "etc/default/grub.d/50-raye.cfg").write_text(CFG.read_text() + "# changed\n")
+-    subprocess.run(["sh", "-e", "-c", block], check=True)
+-    assert runs(tmp_path) == 2
+-    # a new boot picture script too
+-    (tmp_path / "etc/grub.d").mkdir()
+-    (tmp_path / "etc/grub.d/05_raye_boot_picture").write_text("#!/bin/sh\n")
+-    subprocess.run(["sh", "-e", "-c", block], check=True)
+-    assert runs(tmp_path) == 3
+-    # and a new safe graphics entry (11_raye_safe_graphics)
+-    (tmp_path / "etc/grub.d/11_raye_safe_graphics").write_text("#!/bin/sh\n")
+-    subprocess.run(["sh", "-e", "-c", block], check=True)
+-    assert runs(tmp_path) == 4
+-
+-
+-def test_failed_update_grub_tries_again_next_time(tmp_path):
+-    grub_system(tmp_path, CFG.read_text())
+-    (tmp_path / "usr/sbin/update-grub").write_text(
+-        f'#!/bin/sh\necho run >> "{tmp_path}/runs"\nexit 1\n')
+-    block = grub_block(tmp_path)
+-    subprocess.run(["sh", "-e", "-c", block], check=True)
+-    subprocess.run(["sh", "-e", "-c", block], check=True)
+-    assert runs(tmp_path) == 2
+-
+-
+-def test_image_build_without_a_menu(tmp_path):
+-    grub_system(tmp_path, CFG.read_text())
+-    (tmp_path / "boot/grub/grub.cfg").unlink()
+-    subprocess.run(["sh", "-e", "-c", grub_block(tmp_path)], check=True)
+-    assert runs(tmp_path) == 0
++def sourced(before):
++    out = subprocess.run(
++        ["sh", "-c", before + '\n. "$1"; echo "$GRUB_TIMEOUT $GRUB_TIMEOUT_STYLE"; '
++         'printf %s "$GRUB_CMDLINE_LINUX_DEFAULT"', "sh", str(CFG)],
++        capture_output=True, text=True, check=True).stdout.splitlines()
++    return out[0], out[1].split()
++
++
++def test_the_file_grub_comes_with_changes_nothing():
++    menu, words = sourced('GRUB_TIMEOUT=5\nGRUB_TIMEOUT_STYLE=menu\nGRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 quiet"')
++    assert menu == "0 hidden"
++    assert sorted(words) == sorted(cmdline())
++
++
++def test_what_the_person_wrote_stays():
++    menu, words = sourced('GRUB_TIMEOUT=8\nGRUB_TIMEOUT_STYLE=menu\nGRUB_CMDLINE_LINUX_DEFAULT="loglevel=7 mitigations=off"')
++    assert menu == "8 menu"
++    assert words[:2] == ["loglevel=7", "mitigations=off"]
++    assert "loglevel=3" not in words
++
++
++def test_no_entries_of_the_firmware():
++    out = subprocess.run(["sh", "-c", '. "$1"; printf %s "$GRUB_DISABLE_BOOTNEXT"', "sh", str(CFG)],
++                         capture_output=True, text=True, check=True).stdout
++    assert out == "true"
+--- a/grub/tests/test_safe_graphics.py
++++ b/grub/tests/test_safe_graphics.py
+@@ -36,7 +36,6 @@ function gfxmode {
+ set linux_gfx_mode=keep
+ export linux_gfx_mode
+ menuentry 'Raye Linux' --class raye --class gnu-linux --class gnu --class os \$menuentry_id_option 'gnulinux-simple-@ID@' {
+-	recordfail
+ 	load_video
+ 	gfxmode \$linux_gfx_mode
+ 	insmod gzio
+@@ -82,11 +81,11 @@ def linux_words(out):
+ def test_one_entry_with_its_own_title_and_id(tmp_path):
+     out = run(tmp_path)
+     assert entries(out) == [
+-        "menuentry 'Raye Linux (safe graphics)' --class raye --class gnu-linux "
++        "menuentry 'Raye Arch (safe graphics)' --class raye --class gnu-linux "
+         "--class gnu --class os $menuentry_id_option "
+         f"'raye-safe-graphics-{UUID}' {{"]
+     # the id of the normal entry stays the normal entry's: the saved
+-    # default and recordfail hang off it
++    # default hangs off it
+     assert "gnulinux-simple" not in out
+     assert out.rstrip("\n").splitlines()[-1] == "}"
+ 
+@@ -156,8 +155,6 @@ def test_the_menu_is_hidden_while_starts_go_well():
+     # (test_graphics_ladder), so nobody has to hold a key at the right moment
+     assert grub_setting("GRUB_TIMEOUT_STYLE") == "hidden"
+     assert grub_setting("GRUB_TIMEOUT") == "0"
+-    # a start that was cut off (power, crash) shows it too
+-    assert grub_setting("GRUB_RECORDFAIL_TIMEOUT") == "3"
+ 
+ 
+ def test_the_normal_entry_stays_without_nomodeset():

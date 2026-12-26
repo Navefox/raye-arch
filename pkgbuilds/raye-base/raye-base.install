@@ -1,0 +1,12 @@
+post_install() {
+  # On a new system: the firewall on, with private and public networks.
+  /usr/lib/raye/raye-firewall-setup || true
+  # Printers and other PCs on the network go by names that end in .local.
+  if ! grep -q '^hosts:.*mdns' etc/nsswitch.conf; then
+    sed -i '/^hosts:/s/ \(resolve\|dns\)\b/ mdns4_minimal [NOTFOUND=return] \1/' etc/nsswitch.conf
+  fi
+}
+
+post_upgrade() {
+  /usr/lib/raye/raye-firewall-setup || true
+}
