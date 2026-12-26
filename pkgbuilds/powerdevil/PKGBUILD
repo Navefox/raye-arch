@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# The part of Plasma that saves power, with Raye's fix for the screen lock: the
+# PC asks for the password again when the screen turned off by itself. Settings
+# promises that under "If you've been away".
+#
+# The package has the name of Arch's own and a release number just above it,
+# so it stands in for that one and gives way to Arch's next version. Raise
+# pkgver here whenever Arch does.
+
+pkgname=powerdevil
+pkgver=6.8.4
+pkgrel=1.1
+pkgdesc="Saves power in Plasma, with Raye's fix for the screen lock"
+arch=('x86_64')
+url="https://kde.org/plasma-desktop/"
+license=('LGPL-2.0-or-later')
+depends=('ddcutil' 'glibc' 'kauth' 'kcmutils' 'kconfig' 'kcoreaddons' 'kcrash'
+         'kdbusaddons' 'kglobalaccel' 'ki18n' 'kidletime' 'kirigami' 'kitemmodels'
+         'knotifications' 'kpackage' 'krunner' 'kservice' 'kxmlgui' 'libkscreen'
+         'libplasma' 'libstdc++' 'plasma-activities' 'plasma-workspace' 'qcoro'
+         'qt6-base' 'qt6-declarative' 'solid' 'systemd-libs' 'wayland')
+makedepends=('cmake' 'extra-cmake-modules' 'kdoctools' 'kio' 'ninja'
+             'plasma-wayland-protocols')
+optdepends=('kinfocenter: the page about energy in Info Center'
+            'power-profiles-daemon: choose between saving power and speed'
+            'tlp: another way to choose between saving power and speed')
+source=("https://download.kde.org/stable/plasma/$pkgver/$pkgname-$pkgver.tar.xz"{,.sig}
+        '0001-the-session-locks-when-the-screen-turns-off-by-itself.patch')
+sha256sums=('a36bac1adc9819a93b8a5dcdb89e9b377c89af95be52012c4c4345a80addb224'
+            'SKIP'
+            '3cbcd5706eeccca3b4e18d1fd6edd81302595ace1e9877efdcad65d8e1b17447')
+# Bhushan Shah, who signs the releases, from KDE's list of release keys.
+validpgpkeys=('58743C0A93487794BC44ECE873C3D7758E7A544A')
+
+prepare() {
+  patch -d "$pkgname-$pkgver" -Np1 -i "$srcdir/0001-the-session-locks-when-the-screen-turns-off-by-itself.patch"
+}
+
+build() {
+  cmake -S "$pkgname-$pkgver" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBEXECDIR=lib \
+    -DBUILD_TESTING=ON
+  cmake --build build
+}
+
+check() {
+  dbus-run-session /usr/bin/env QT_QPA_PLATFORM=offscreen \
+    ctest --test-dir build --output-on-failure --no-tests=error
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

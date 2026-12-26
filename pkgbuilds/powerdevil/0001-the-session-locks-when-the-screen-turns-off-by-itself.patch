@@ -1,0 +1,17 @@
+"Lock before turning off the display" only worked for the key that turns the
+screen off and for requests from outside. When the screen turned off after a
+while without use the session stayed open, and any key showed the desktop
+without a password.
+
+--- a/daemon/actions/bundled/dpms.cpp
++++ b/daemon/actions/bundled/dpms.cpp
+@@ -112,6 +112,9 @@ void DPMS::onIdleTimeout(std::chrono::milliseconds /*timeout*/)
+             setKeyboardBrightnessHelper(0);
+         }
+         if (isSupported()) {
++            if (m_lockBeforeTurnOff && !PowerDevil::PolicyAgent::instance()->screenLockerActive()) {
++                lockScreen();
++            }
+             m_dpms->switchMode(KScreen::Dpms::Off);
+         }
+     } else {
