@@ -13,7 +13,7 @@ pkgbase=linux-raye-nvidia-open
 pkgname=('linux-raye-nvidia-open' 'raye-nvidia')
 pkgver=620.85.02
 _kernel=7.3.8-1
-pkgrel=1
+pkgrel=2
 pkgdesc="NVIDIA's open kernel modules for the Raye kernel"
 arch=('x86_64')
 url="https://github.com/NVIDIA/open-gpu-kernel-modules"
@@ -73,8 +73,8 @@ package_raye-nvidia() {
   pkgdesc="NVIDIA's graphics driver, complete, for Raye Arch"
   arch=('any')
   license=('GPL-3.0-or-later')
-  # The driver, the same for 32-bit games, NVIDIA's own settings, and the
-  # choice of the card on a PC with two.
-  depends=("linux-raye-nvidia-open=$pkgver" 'lib32-nvidia-utils' 'nvidia-prime'
-           'nvidia-settings' 'nvidia-utils')
+  # The driver, NVIDIA's own settings, and the choice of the card on a PC with
+  # two. Wine, Proton and what comes from Flatpak need nothing 32-bit of it.
+  depends=("linux-raye-nvidia-open=$pkgver" 'nvidia-prime' 'nvidia-settings' 'nvidia-utils')
+  optdepends=('lib32-nvidia-utils: 32-bit Linux games outside Flatpak')
 }

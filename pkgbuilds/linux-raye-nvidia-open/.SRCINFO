@@ -1,7 +1,7 @@
 pkgbase = linux-raye-nvidia-open
 	pkgdesc = NVIDIA's open kernel modules for the Raye kernel
 	pkgver = 620.85.02
-	pkgrel = 1
+	pkgrel = 2
 	url = https://github.com/NVIDIA/open-gpu-kernel-modules
 	arch = x86_64
 	license = MIT AND GPL-2.0-only
@@ -26,7 +26,7 @@ pkgname = raye-nvidia
 	arch = any
 	license = GPL-3.0-or-later
 	depends = linux-raye-nvidia-open=620.85.02
-	depends = lib32-nvidia-utils
 	depends = nvidia-prime
 	depends = nvidia-settings
 	depends = nvidia-utils
+	optdepends = lib32-nvidia-utils: 32-bit Linux games outside Flatpak
