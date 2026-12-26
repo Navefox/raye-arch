@@ -1,127 +1,66 @@
 # Everything in the live image, one package a line.
 
-# Base system and start-up.
-base
-linux-raye
-linux-firmware
-sof-firmware
-intel-ucode
-amd-ucode
-mkinitcpio
-mkinitcpio-archiso
-sudo
-plymouth
-networkmanager
-wpa_supplicant
-bluez
-upower
-udisks2
-fwupd
-btrfs-progs
-dosfstools
-ntfs-3g
-exfatprogs
-cryptsetup
-efibootmgr
+# The whole of Raye: the system, the desktop with its apps, and games. What
+# is in it is listed in pkgbuilds/raye-desktop.
+raye-desktop
 
-# Plasma, the desktop Raye is built on.
-plasma-desktop
-plasma-workspace
-kwin
-sddm
-sddm-kcm
-kwallet-pam
-kscreen
-kscreenlocker
-plasma-nm
-plasma-pa
-bluedevil
-powerdevil
+# What follows is there as well, and may be removed.
+
+# In a terminal.
+btop
+git
+htop
+net-tools
+strace
+wget
+yakuake
+
+# The desktop.
+flatpak-kcm
+kio-gdrive
+kio-zeroconf
 polkit-kde-agent
-xdg-desktop-portal-kde
-xdg-desktop-portal-gtk
-xdg-user-dirs
-breeze
-breeze-gtk
-kde-gtk-config
-kio-extras
-kio-admin
-kio-fuse
-ffmpegthumbs
-kimageformats
-qt6-imageformats
 
-# Sound and video.
-pipewire
-pipewire-audio
-pipewire-alsa
-pipewire-pulse
-pipewire-jack
-wireplumber
-gst-plugins-good
+# Sound, video and graphics.
 gst-plugins-bad
-gst-libav
-
-# Graphics drivers. NVIDIA comes later, with its modules for linux-raye.
-mesa
-vulkan-radeon
-vulkan-intel
-vulkan-nouveau
-intel-media-driver
+mesa-utils
+pipewire-v4l2
 
 # Guest tools, so the image is usable in a virtual machine.
+open-vm-tools
 qemu-guest-agent
 spice-vdagent
+virtualbox-guest-utils
 
-# Fonts.
-inter-font
-noto-fonts
-noto-fonts-emoji
-noto-fonts-cjk
-ttf-liberation
-ttf-cascadia-code
-ttf-carlito
+# Fonts with the widths of those in Office documents.
 ttf-caladea
+ttf-carlito
 
-# Everyday programs.
-firefox
-konsole
-kate
-gwenview
-okular
-kcalc
-spectacle
-haruna
-elisa
-partitionmanager
-flatpak
-fastfetch
+# Printers.
+cups-pk-helper
+system-config-printer
 
-# Raye.
-raye-release
-raye-theme
-raye-icon-theme
-raye-cursor-theme
-raye-sound-theme
-raye-sddm-theme
-raye-plymouth-theme
-raye-desktop-defaults
-raye-style
-raye-shell
-raye-polkit-agent
-raye-settings
-raye-apps
-raye-archive
-raye-files
-raye-tuning
-raye-store
-raye-community
-raye-account
-raye-first-run
-raye-wine
-raye-windows-apps
+# Languages: Firefox, the spelling check and reading text from pictures.
+firefox-i18n-de
+firefox-i18n-es-es
+firefox-i18n-fr
+firefox-i18n-it
+firefox-i18n-pt-br
+firefox-i18n-ru
+firefox-i18n-uk
+hunspell-de
+hunspell-en_us
+hunspell-es_any
+hunspell-fr-comprehensive
+hunspell-it
+tesseract
+tesseract-data-eng
+tesseract-data-fra
 
-# The installer.
+# Games.
+scx-tools
+
+# Only in the live image: what starts it, and the installer.
+mkinitcpio-archiso
 calamares
 raye-installer
-raye-grub-theme

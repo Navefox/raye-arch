@@ -14,7 +14,7 @@ iso_version="$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
 install_dir="raye"
 buildmodes=('iso')
 # UEFI only for now. Secure Boot has to be off: nothing here is signed yet.
-bootmodes=('uefi.systemd-boot')
+bootmodes=('uefi.grub')
 arch="x86_64"
 pacman_conf="pacman.conf"
 airootfs_image_type="squashfs"

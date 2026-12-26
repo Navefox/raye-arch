@@ -1,7 +1,26 @@
 #!/bin/bash
-# Makes the account the live system signs in with. It has no password, and
-# it exists only in memory: nothing is written to the stick or the disk.
+# Makes the account the live system signs in with, and picks what it opens.
+# The account has no password, and it exists only in memory: nothing is
+# written to the stick or the disk.
 set -eu
 id raye >/dev/null 2>&1 && exit 0
-useradd --create-home --comment 'Raye Linux' --groups wheel raye
+useradd --create-home --comment 'Raye Arch' --groups wheel raye
 passwd --delete raye >/dev/null
+
+# Without a password, the windows that ask for one make no sense. Written
+# here, so that the copy Raye Setup makes of the image never has this.
+cat > /etc/polkit-1/rules.d/49-raye-live.rules <<'EOF'
+polkit.addRule(function(action, subject) {
+    if (subject.user == "raye" && subject.local)
+        return polkit.Result.YES;
+});
+EOF
+
+# The stick starts Raye Setup and nothing else, unless the boot menu says
+# raye.try: then it is the desktop, with Setup on it. Without the file of
+# that session, plain Plasma is still better than no session.
+session=raye-setup
+[[ " $(< /proc/cmdline) " == *" raye.try "* ]] && session=raye-try
+[[ -e /usr/share/wayland-sessions/$session.desktop ]] || session=plasma
+mkdir -p /etc/sddm.conf.d
+printf '[Autologin]\nUser=raye\nSession=%s\n' "$session" > /etc/sddm.conf.d/raye-live.conf
