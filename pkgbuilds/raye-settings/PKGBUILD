@@ -3,20 +3,29 @@
 
 pkgname=raye-settings
 pkgver=2.0.r188.g54a270c
-pkgrel=2
+pkgrel=3
 pkgdesc="Raye Settings: the settings app of the Raye desktop"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/settings"
 license=('GPL-3.0-or-later')
 depends=('bluez-qt' 'flatpak' 'kcmutils' 'kconfig' 'kcoreaddons' 'kdbusaddons' 'ki18n' 'kio'
          'kirigami' 'knotifications' 'kwindowsystem' 'layer-shell-qt' 'libkscreen'
-         'networkmanager-qt' 'packagekit-qt6' 'pulseaudio-qt' 'qt6-base' 'qt6-declarative'
-         'qt6-multimedia' 'raye-style' 'solid')
+         'networkmanager-qt' 'packagekit-qt6' 'pulseaudio-qt' 'python' 'qt6-base'
+         'qt6-declarative' 'qt6-multimedia' 'raye-style' 'solid')
 optdepends=('raye-account: sign in to a Raye account and sync settings')
 makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja')
+install=raye-settings.install
 _commit=54a270cc06d217185423a2fba04594ffe387d14c
-source=("$pkgname::git+https://github.com/Raye-Linux/settings.git#commit=$_commit")
-sha256sums=('SKIP')
+source=("$pkgname::git+https://github.com/Raye-Linux/settings.git#commit=$_commit"
+        'arch.patch'
+        'raye-settings-commands'
+        'raye-settings-commands.hook'
+        'test-commands.sh')
+sha256sums=('SKIP'
+            '7815ff014e3719cc6c406e083d61aea5f6d1aadbf6a7a8e0483709c11ca4139d'
+            'b7f138d4f41d8f70359effb97c914df91deb78c3be400726f739f85d59d10775'
+            'cb8f0d0fbc07f476493dc671bd51c7667ce2532977ae952b8cbc655ab96d3ad9'
+            '7df09c6cb45d88822c66535ff7c213423344e4ae4cd34a9c53ac5ad4eaee2592')
 
 pkgver() {
   cd "$pkgname"
@@ -24,6 +33,10 @@ pkgver() {
 }
 
 prepare() {
+  # Going back to a restore point brings that day's kernel back as well, and
+  # points pacman made have their plain name in the list.
+  patch -d "$pkgname" -p1 -i "$srcdir/arch.patch"
+
   # Upstream keeps its helper programs in /usr/libexec, which Arch does not
   # use. Every Raye package installs them in /usr/lib/raye and looks there.
   grep -rIlZ --exclude-dir=.git '/usr/libexec/raye' "$pkgname" |
@@ -42,15 +55,20 @@ build() {
   cmake --build build
 }
 
+check() {
+  bash test-commands.sh ./raye-settings-commands "$pkgname/data"
+}
+
 package() {
   DESTDIR="$pkgdir" cmake --install build
 
-  # Upstream replaces Plasma's systemsettings and kcmshell6 commands with
-  # wrappers that open Raye Settings. pacman does not let two packages own one
-  # file, so the wrappers are kept out of /usr/bin until Raye Arch has its own
-  # way to switch them in; the stock commands keep working.
+  # Raye's systemsettings and kcmshell6 open Raye Settings. KDE's packages own
+  # those names, so a pacman hook puts Raye's there and keeps KDE's beside them.
   install -d "$pkgdir/usr/share/raye-settings/wrappers"
   mv "$pkgdir/usr/bin/systemsettings" "$pkgdir/usr/bin/kcmshell6" "$pkgdir/usr/share/raye-settings/wrappers/"
+  install -Dm755 -t "$pkgdir/usr/lib/raye" raye-settings-commands
+  install -Dm644 raye-settings-commands.hook \
+    "$pkgdir/usr/share/libalpm/hooks/50-raye-settings-commands.hook"
 
   # Nothing may be left in the folder Arch does not use.
   [[ ! -e $pkgdir/usr/libexec && ! -e $pkgdir/usr/lib/libexec ]]

@@ -1,0 +1,4 @@
+pre_remove() {
+  # KDE's own commands and menu entry take their names again.
+  /usr/lib/raye/raye-settings-commands back
+}

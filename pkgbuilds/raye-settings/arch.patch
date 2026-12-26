@@ -1,0 +1,103 @@
+--- a/data/libexec/snapshot-restore
++++ b/data/libexec/snapshot-restore
+@@ -132,6 +132,9 @@
+     note "snapshot $number had updates waiting for a restart; they will not install"
+ fi
+ rm -f -- "$new/var/lib/raye-update/offline" "$new/var/lib/raye-update/restore-point"
++# The point pacman takes before its changes holds its lock as well, and it
++# would wait for an install that is not there.
++rm -f -- "$new/var/lib/pacman/db.lck"
+ state=$new/var/lib/raye-update/state.json
+ if [ -f "$state" ] && [ ! -L "$state" ]; then
+     python3 -I - "$state" <<'EOF' || note "could not reset the update state of snapshot $number"
+@@ -196,31 +199,67 @@
+ $children
+ EOF
+ 
+-# With /boot on its own partition the kernels stay as they are today:
+-# the system going back keeps the modules they need.
+-if mountpoint -q "${root:-}/boot" 2>/dev/null; then
+-    for kernel in "${root:-}"/boot/vmlinuz-*; do
+-        [ -e "$kernel" ] || continue
+-        version=${kernel##*/vmlinuz-}
+-        modules=${root:-}/usr/lib/modules/$version
+-        [ -d "$modules" ] || continue
+-        [ -d "$new/usr/lib/modules/$version" ] && continue
+-        mkdir -p "$new/usr/lib/modules"
+-        cp -a --reflink=auto "$modules" "$new/usr/lib/modules/$version" ||
+-            note "could not keep the modules of $version"
++# With /boot on its own partition the kernel there is the one of today, and
++# pacman keeps no older one. A snapshot has its own kernel next to its
++# modules: that one goes to /boot, with a start-up image made inside the
++# snapshot. Both wait under another name until the system is swapped, so a
++# problem on the way leaves today's system as it was.
++boot=${root:-}/boot
++kernels=
++drop_kernels() {
++    for name in $kernels; do
++        rm -f -- "$boot/vmlinuz-$name.raye-new" "$boot/initramfs-$name.img.raye-new"
+     done
++}
++start_image() { # <version> <name>
++    # shellcheck disable=SC2016
++    unshare --mount --propagation private sh -eu -c '
++        mount --bind "$1" "$1"
++        mount -t proc proc "$1/proc"
++        mount --rbind /sys "$1/sys"
++        mount --rbind /dev "$1/dev"
++        mount -t tmpfs run "$1/run"
++        mount -t tmpfs tmp "$1/tmp"
++        mount --bind /boot "$1/boot"
++        exec chroot "$1" mkinitcpio -k "$2" -g "/boot/initramfs-$3.img.raye-new"
++    ' sh "$new" "$1" "$2" >> "$log" 2>&1
++}
++if mountpoint -q "$boot" 2>/dev/null; then
++    for folder in "$new"/usr/lib/modules/*/; do
++        [ -r "${folder}vmlinuz" ] && [ -r "${folder}pkgbase" ] || continue
++        name=$(head -n 1 "${folder}pkgbase")
++        case $name in '' | *[!A-Za-z0-9._+-]*) continue ;; esac
++        # the kernel of that day is the one of today
++        cmp -s "${folder}vmlinuz" "$boot/vmlinuz-$name" && continue
++        kernels="$kernels $name"
++        if ! cp -- "${folder}vmlinuz" "$boot/vmlinuz-$name.raye-new" ||
++            ! start_image "$(basename "$folder")" "$name"; then
++            drop_kernels
++            undo_moves
++            fail failed "cannot make the start-up files of $name"
++        fi
++    done
++    [ -z "$kernels" ] || sync "$boot"
+ fi
+ 
+ if ! mv -- "$system" "$before"; then
++    drop_kernels
+     undo_moves
+     fail failed "cannot rename the system of today"
+ fi
+ if ! mv -- "$new" "$system"; then
+     mv -- "$before" "$system"
++    drop_kernels
+     undo_moves
+     fail failed "cannot put snapshot $number in place"
+ fi
+ 
++for name in $kernels; do
++    mv -f -- "$boot/vmlinuz-$name.raye-new" "$boot/vmlinuz-$name" &&
++        mv -f -- "$boot/initramfs-$name.img.raye-new" "$boot/initramfs-$name.img" ||
++        note "the start-up files of $name are not in place"
++done
++
+ # only the last system before a go back is kept
+ for old in "$top/$sub".raye-before-*; do
+     [ -d "$old" ] || continue
+--- a/src/backends/recovery.cpp
++++ b/src/backends/recovery.cpp
+@@ -449,7 +449,7 @@
+             title = i18nc("@info restore point", "Daily restore point");
+         else if (maker == QLatin1String("manual") && !description.isEmpty())
+             title = description;
+-        else if (description == QLatin1String("apt") || description.startsWith(QLatin1String("apt ")))
++        else if (description == QLatin1String("pacman") || description.startsWith(QLatin1String("pacman ")))
+             title = i18nc("@info restore point", "Before installing updates or apps");
+         else if (description == QLatin1String("timeline"))
+             title = i18nc("@info restore point", "Automatic restore point");

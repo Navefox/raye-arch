@@ -1,0 +1,55 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Raye Settings answers for KDE System Settings: what starts systemsettings
+# or kcmshell6 gets the Raye page, and KDE's entry leaves the menu. pacman
+# lets one package own a file, so after each install or update KDE's commands
+# move aside as <name>.kde, where Raye's look for them.
+#
+#   raye-settings-commands put    Raye's in place (run by a pacman hook)
+#   raye-settings-commands back   KDE's again (before raye-settings is removed)
+#
+# RAYE_STOCK_ROOT stands for / in the tests.
+set -u
+
+root=${RAYE_STOCK_ROOT:-}
+raye=$root/usr/share/raye-settings
+bin=$root/usr/bin
+entry=$root/usr/share/applications/systemsettings.desktop
+
+# KDE's are compiled programs, Raye's are scripts
+is_raye() { [ "$(head -c 2 "$1")" = '#!' ]; }
+
+case ${1:-} in
+put)
+    bad=0
+    for c in systemsettings kcmshell6; do
+        if [ ! -e "$bin/$c" ]; then
+            # KDE's package is gone
+            rm -f -- "$bin/$c.kde"
+            continue
+        fi
+        # the name always leads to a whole program: link, then replace
+        is_raye "$bin/$c" || ln -f -- "$bin/$c" "$bin/$c.kde" || { bad=1; continue; }
+        cp -- "$raye/wrappers/$c" "$bin/$c.raye-new" && chmod 755 "$bin/$c.raye-new" &&
+            mv -f -- "$bin/$c.raye-new" "$bin/$c" || bad=1
+    done
+    if [ ! -e "$bin/systemsettings" ]; then
+        rm -f -- "$raye/kde/systemsettings.desktop"
+    elif [ -e "$entry" ]; then
+        mkdir -p "$raye/kde" && mv -f -- "$entry" "$raye/kde/systemsettings.desktop" || bad=1
+    fi
+    exit "$bad"
+    ;;
+back)
+    for c in systemsettings kcmshell6; do
+        [ ! -e "$bin/$c.kde" ] || mv -f -- "$bin/$c.kde" "$bin/$c"
+    done
+    [ ! -e "$raye/kde/systemsettings.desktop" ] || mv -f -- "$raye/kde/systemsettings.desktop" "$entry"
+    [ ! -d "$raye/kde" ] || rmdir -- "$raye/kde"
+    ;;
+*)
+    echo "usage: raye-settings-commands put|back" >&2
+    exit 2
+    ;;
+esac

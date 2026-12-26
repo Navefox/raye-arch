@@ -1,0 +1,14 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Path
+Target = usr/bin/systemsettings
+Target = usr/bin/kcmshell6
+Target = usr/share/applications/systemsettings.desktop
+Target = usr/share/raye-settings/wrappers/*
+
+[Action]
+Description = Making Raye Settings answer for KDE System Settings...
+When = PostTransaction
+Exec = /usr/lib/raye/raye-settings-commands put
