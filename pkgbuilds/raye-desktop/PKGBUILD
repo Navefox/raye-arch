@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# The packages that make a Raye system, by name: raye-system starts the PC,
+# raye-desktop is the desktop with its everyday apps, raye-gaming runs games
+# and Windows programs. An update of these brings what a later Raye adds to
+# all who have it, and what they need cannot be removed by accident.
+#
+# What the image has beyond this is in iso/packages.x86_64 and may go.
+
+pkgbase=raye-desktop
+pkgname=('raye-system' 'raye-desktop' 'raye-gaming')
+pkgver=3.0
+pkgrel=1
+arch=('any')
+url="https://github.com/Raye-Linux/raye-arch"
+license=('GPL-3.0-or-later')
+
+package_raye-system() {
+  pkgdesc="The base of Raye Arch: kernel, start-up and core services"
+  depends=(
+    # Raye's own part, with its settings for speed.
+    'raye-release' 'raye-base' 'raye-tuning' 'raye-grub-theme' 'raye-plymouth-theme'
+    # Start-up.
+    'base' 'linux-raye' 'linux-firmware' 'sof-firmware' 'intel-ucode' 'amd-ucode' 'mkinitcpio'
+    'grub' 'efibootmgr' 'os-prober' 'plymouth' 'zstd' 'zram-generator'
+    # Network.
+    'networkmanager' 'wpa_supplicant' 'wireless-regdb' 'modemmanager' 'usb_modeswitch' 'iw' 'ufw'
+    'avahi' 'nss-mdns' 'ca-certificates' 'curl'
+    # Disks and restore points.
+    'btrfs-progs' 'dosfstools' 'exfatprogs' 'ntfs-3g' 'cryptsetup' 'udisks2' 'udisks2-btrfs'
+    'smartmontools' 'snapper' 'snap-pac'
+    # Hardware.
+    'alsa-ucm-conf' 'bluez' 'bolt' 'fprintd' 'fwupd' 'keyd' 'libmtp' 'power-profiles-daemon'
+    'tpm2-tools' 'upower'
+    # In a terminal.
+    'bash-completion' 'less' 'nano' 'sudo' 'unzip' 'zip')
+}
+
+package_raye-desktop() {
+  pkgdesc="The Raye desktop with its everyday apps"
+  depends=(
+    # Raye's own part.
+    'raye-system' 'raye-gaming' 'raye-theme' 'raye-style' 'raye-shell' 'raye-icon-theme'
+    'raye-cursor-theme' 'raye-sound-theme' 'raye-sddm-theme' 'raye-desktop-defaults'
+    'raye-polkit-agent' 'raye-settings' 'raye-account' 'raye-update' 'raye-store' 'raye-community'
+    'raye-first-run' 'raye-apps' 'raye-files' 'raye-archive'
+    # Plasma.
+    'plasma-desktop' 'plasma-workspace' 'kwin' 'sddm' 'sddm-kcm' 'kwallet-pam' 'kscreen'
+    'kscreenlocker' 'plasma-nm' 'plasma-pa' 'bluedevil' 'powerdevil' 'kinfocenter' 'systemsettings'
+    'btrfs-assistant' 'kmenuedit' 'kde-cli-tools' 'milou' 'kactivitymanagerd' 'ksystemstats'
+    'plasma-integration' 'frameworkintegration' 'plasma-keyboard' 'plasma-disks' 'kwalletmanager'
+    'breeze' 'breeze-gtk' 'kde-gtk-config' 'papirus-icon-theme' 'sound-theme-freedesktop'
+    'xdg-desktop-portal-kde' 'xdg-desktop-portal-gtk' 'xdg-user-dirs' 'xdg-utils' 'kdialog'
+    'libnotify' 'at-spi2-core' 'orca'
+    # Files and their previews.
+    'kio-extras' 'kio-admin' 'kio-fuse' 'cifs-utils' 'smbclient' 'ffmpegthumbs'
+    'kdegraphics-thumbnailers' 'kimageformats' 'qt6-imageformats'
+    # Sound and video.
+    'pipewire' 'pipewire-audio' 'pipewire-alsa' 'pipewire-pulse' 'pipewire-jack' 'wireplumber'
+    'rtkit' 'gst-plugin-pipewire' 'gst-plugins-base' 'gst-plugins-good' 'gst-libav' 'alsa-utils'
+    'fluidsynth' 'soundfont-fluid' 'ffmpeg'
+    # Graphics and sensors.
+    'mesa' 'vulkan-radeon' 'vulkan-intel' 'vulkan-nouveau' 'intel-media-driver'
+    'switcheroo-control' 'iio-sensor-proxy'
+    # Printing and scanning.
+    'cups' 'cups-filters' 'print-manager' 'gutenprint' 'hplip' 'foomatic-db' 'foomatic-db-engine'
+    'foomatic-db-ppds' 'foomatic-db-gutenprint-ppds' 'ipp-usb' 'sane' 'sane-airscan'
+    # Fonts.
+    'inter-font' 'noto-fonts' 'noto-fonts-emoji' 'noto-fonts-cjk' 'ttf-liberation' 'ttf-dejavu'
+    'ttf-cascadia-code'
+    # Everyday apps.
+    'firefox' 'konsole' 'kate' 'gwenview' 'okular' 'kcalc' 'spectacle' 'haruna' 'elisa'
+    'partitionmanager' 'kclock' 'krecorder' 'kolourpaint' 'kcharselect' 'krdc' 'ksystemlog'
+    'virt-viewer' 'fastfetch' 'flatpak' 'fuse2' 'networkmanager-openvpn')
+}
+
+package_raye-gaming() {
+  pkgdesc="Games and Windows programs on Raye"
+  depends=('raye-proton' 'raye-windows-apps' 'raye-wine' 'gamemode' 'gamescope' 'mangohud'
+           'scx-scheds' 'steam-devices' 'vulkan-tools')
+}
