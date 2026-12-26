@@ -34,6 +34,13 @@ class World:
         write(self.stub / "chroot", f'#!/bin/sh\nshift\necho "$*" >> {self.calls}\n'
                                     'case "$*" in "pacman -Qq "*) [ -e "$STUB_HAS/$3" ] ;; esac\n')
         (self.stub / "chroot").chmod(0o755)
+        write(self.stub / "findmnt", f'#!/bin/sh\ncat {tmp_path}/filesystem\n')
+        write(tmp_path / "filesystem", "ext4\n")
+        self.filesystem = tmp_path / "filesystem"
+        write(self.stub / "grub-editenv", '#!/bin/sh\n[ "$2" = create ] && exec touch "$1"\n'
+                                          'f=$1; shift 2; printf "%s\\n" "$@" >> "$f"\n')
+        for name in ("findmnt", "grub-editenv"):
+            (self.stub / name).chmod(0o755)
         self.has = tmp_path / "has"
         self.has.mkdir()
         for name, text in {
@@ -187,7 +194,7 @@ def test_no_start_screen_without_plymouth(world):
 def test_the_name_in_the_boot_menu(world):
     assert world.run("finish").returncode == 0
     text = world.read("etc/default/grub")
-    assert 'GRUB_DISTRIBUTOR="Raye"\n' in text and "Arch" not in text
+    assert 'GRUB_DISTRIBUTOR="Raye Arch"\n' in text and '"Arch"' not in text
     assert "GRUB_CMDLINE_LINUX_DEFAULT='quiet loglevel=3'\n" in text, "nothing of the stick's own line"
 
 
@@ -202,6 +209,31 @@ def test_safe_graphics_are_kept(world, before, after):
     write(world.root / "etc/default/grub", f"GRUB_CMDLINE_LINUX_DEFAULT={before}\n")
     assert world.run("finish").returncode == 0
     assert f"GRUB_CMDLINE_LINUX_DEFAULT={after}\n" in world.read("etc/default/grub")
+
+
+def test_safe_graphics_become_the_first_step_down(world):
+    world.cmdline.write_text("archisobasedir=raye nomodeset\n")
+    write(world.root / "etc/grub.d/09_raye_graphics")
+    assert world.run("finish").returncode == 0
+    assert world.read("boot/grub/grubenv").splitlines() == ["raye_gfx_level=1", "raye_gfx_fails=0"]
+    assert "nomodeset" not in world.read("etc/default/grub")
+
+
+def test_safe_graphics_stay_where_the_menu_cannot_step_down(world):
+    world.cmdline.write_text("archisobasedir=raye nomodeset\n")
+    world.filesystem.write_text("btrfs\n")
+    write(world.root / "etc/grub.d/09_raye_graphics")
+    assert world.run("finish").returncode == 0
+    assert world.read("boot/grub/grubenv") == ""
+    assert "nomodeset" in world.read("etc/default/grub")
+
+
+def test_an_older_amd_card_is_noted_for_the_menu(world):
+    write(world.root / "usr/lib/raye/raye-amd-dce", '#!/bin/sh\necho "dce $1" >> "$RAYE_GRUBENV"\n')
+    (world.root / "usr/lib/raye/raye-amd-dce").chmod(0o755)
+    assert world.run("finish").returncode == 0
+    assert world.read("boot/grub/grubenv") == "dce --sync\n"
+    assert "nomodeset" not in world.read("etc/default/grub")
 
 
 def test_the_start_screen_is_asked_for_when_it_is_there(world):

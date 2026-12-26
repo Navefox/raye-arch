@@ -162,23 +162,49 @@ add_kernel_word() {
     sed -i -E "s/^(GRUB_CMDLINE_LINUX_DEFAULT=.*)(['\"])[[:space:]]*\$/\1 $word\2/" "$file"
 }
 
+# The boot menu keeps what it learns about this PC's graphics in this file.
+# A PC that needed "safe graphics" on the stick starts one step down, with its
+# real driver; when that stays black twice, the menu goes on to safe graphics
+# (09_raye_graphics in raye-base). GRUB has to be able to write to /boot.
+start_with_simpler_graphics() {
+  [[ -e $root/etc/grub.d/09_raye_graphics && -e $root/boot/grub/grubenv ]] || return 1
+  case $(findmnt --noheadings --raw --output FSTYPE --target "$root/boot") in
+    ext2|ext3|ext4|vfat) ;;
+    *) return 1 ;;
+  esac
+  grub-editenv "$root/boot/grub/grubenv" set raye_gfx_level=1 raye_gfx_fails=0
+}
+
 complete_grub() {
   local file=$root/etc/default/grub word words
   [[ -f $file ]] || fail "no $file"
-  # GRUB adds "Linux" to this name in its menu
+  # GRUB adds "Linux" to this name, update-grub takes it off again
   if grep -q '^GRUB_DISTRIBUTOR=' "$file"; then
-    sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Raye"/' "$file"
+    sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Raye Arch"/' "$file"
   else
-    echo 'GRUB_DISTRIBUTOR="Raye"' >> "$file"
+    echo 'GRUB_DISTRIBUTOR="Raye Arch"' >> "$file"
   fi
   # Calamares adds it too, but only when the program "which" is installed.
   [[ -x $root/usr/bin/plymouth ]] && add_kernel_word splash "$file"
+  local env=$root/boot/grub/grubenv
+  mkdir -p -- "${env%/*}"
+  [[ -e $env ]] || grub-editenv "$env" create || say "no $env"
+  # an older AMD card has a step of its own
+  [[ -x $root/usr/lib/raye/raye-amd-dce ]] && RAYE_GRUBENV=$env "$root/usr/lib/raye/raye-amd-dce" --sync
   # A PC that needed "safe graphics", or its IOMMU off, to start the stick
   # needs the same to start the new system.
   read -ra words < "$cmdline"
   for word in "${words[@]}"; do
     case $word in
-      nomodeset|intel_iommu=off|amd_iommu=off|iommu=off|iommu=soft|intremap=off)
+      nomodeset)
+        if start_with_simpler_graphics; then
+          say "safe graphics on the stick: the new system starts with simpler graphics"
+        else
+          add_kernel_word "$word" "$file"
+          say "kept from the live system: $word"
+        fi
+        ;;
+      intel_iommu=off|amd_iommu=off|iommu=off|iommu=soft|intremap=off)
         add_kernel_word "$word" "$file"
         say "kept from the live system: $word"
         ;;

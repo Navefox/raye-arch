@@ -22,7 +22,7 @@
 
 pkgname=raye-installer
 pkgver=3.0.2.r85.g787841d
-pkgrel=1
+pkgrel=2
 pkgdesc="Raye Setup: install Raye Linux from the live system"
 arch=('any')
 url="https://github.com/Raye-Linux/installer"
@@ -32,7 +32,7 @@ license=('GPL-3.0-or-later AND CC-BY-SA-4.0')
 depends=('btrfs-progs' 'calamares' 'cryptsetup' 'dosfstools' 'e2fsprogs' 'efibootmgr' 'grub'
          'kconfig' 'kirigami' 'kwin' 'libnotify' 'mkinitcpio' 'networkmanager' 'ntfs-3g'
          'ntfsprogs' 'os-prober' 'plasma-nm' 'plasma-workspace' 'procps-ng' 'python'
-         'qt6-declarative' 'raye-setup-qml' 'raye-style' 'rsync' 'sudo' 'util-linux'
+         'qt6-declarative' 'raye-base' 'raye-setup-qml' 'raye-style' 'rsync' 'sudo' 'util-linux'
          'xdg-user-dirs' 'xorg-xhost' 'xorg-xwayland')
 optdepends=('orca: the screen reader button'
             'plasma-keyboard: the on-screen keyboard button'
@@ -66,11 +66,11 @@ sha256sums=('SKIP'
             '96fa4ee18056fc71550ec75d1444104c15814f1f94ebad04a7b13a4d7e761871'
             '81507beef0b35517ee2d5cdc8cdccfe2006a1bdcbfafa48ced7ff4f0cf35c6c1'
             'e4d6f043660313d5a7c8932f79c743705642a02e662ce46224a66bb7822435dc'
-            '6bf70a300e420ae9a28fd39b96edb6197c100c202f20eea0260359bfca6267e4'
+            'ca915edc73eeac1c1afed5956e53fba40f86c4e3ecebbea95c87a7ffc575014c'
             'bb2bb6c14457a620ea82807994ea24155deb2d59ed1be49ccf499871e3c6b25a'
-            '8ba92561d35bf63c1f57ecd21741caf0fd532dcf82df23b25e04faeb84415996'
+            '062c4d1dd6f455001991644619b0f34e5a00e7f8d14b1b87aa3f0f02c2fdc81a'
             '0ea01e956bf9b11eeb2042b093f41a4e4811d8e52e97b229d60d4ea0cfa87bfb'
-            '4a4636e07146f377f6f702e4dcf80905dca142c7000a9c71a2f878f45d9e7b9f'
+            '34c55f79d0472b54d26eb662eb1a9b0115fb094a2ddf614e5a827d4cc6113912'
             '177fbcef3e000d916f8a29970c2fb927678f86fe43e9a2c4629f2a848cd72756'
             'c396abcb0849fd5d49d02712561b82f7def56e8495d627aca00c6a26b6b594e9'
             '7afd8b0062fb3d52ad8182669b5ff4dbfd749f11e53048812ca1a6ab2bfec683'
@@ -79,10 +79,10 @@ sha256sums=('SKIP'
             '677c3f507bbc6e6e3fd22a3587bc6ae98f4b944f3395716142fbed5650fccd47'
             '291c39977424fde00034a8d734626672022b611d2be7431658f0c4a3e6bbca70'
             '1f40fa8fe115f4790e187114fb9b5649ec5d943c2777f4f5e66c4ccc12b08fb3'
-            '2bde8ea05000918f6581b11ba40c0d78fae2ba0991f63b7be197df4798528348'
+            '4d4e16b1c58a4c1a87a2e58ed8a9e2e4ee8db602517cb4d0d84990be733fd33b'
             '039d0d62ee7b1c3d9fc7c9fa09d3c2391a02a7f625ef733b9a0c3f300dd88a4b'
             '4c5e51de7264f6940eafa304909917940c1cc94023d965357338a4290a2cb7d0'
-            '4bfc7ae0b53a2cf55d5e907bab7e204258e8c815cc2d5f5904de9a31bff814c6')
+            '27cb1910df2dddf37b6ddee830d750cd3f92da6dc1b433e64072d269a2e4840b')
 
 pkgver() {
   cd "$pkgname"
@@ -115,7 +115,7 @@ check() {
   # Every program an install runs has to come with a package named above.
   local _program _missing=()
   for _program in blkid blockdev btrfs busctl chroot cryptsetup dumpe2fs e2fsck efibootmgr \
-      findmnt flock gpgconf grub-install grub-mkconfig hwclock kreadconfig6 kwin_wayland \
+      findmnt flock gpgconf grub-editenv grub-install update-grub hwclock kreadconfig6 kwin_wayland \
       kwriteconfig6 lsblk mkfs.btrfs mkfs.ext4 mkfs.vfat mkinitcpio notify-send ntfs-3g \
       ntfs-3g.probe ntfsls ntfsresize os-prober pacman-key partx pkill resize2fs rsync sfdisk \
       startplasma-wayland sudo swapoff systemd-inhibit udevadm wipefs xdg-user-dir xhost Xwayland; do
@@ -217,13 +217,13 @@ package() {
   # files only Ubuntu's stick has
   sed -i -e '/casper\.log/d' -e '/\/cdrom\//d' "$_lib/raye-install-logs"
 
-  # Stop when something is still looked for in the wrong place. The account
-  # programs are looked for too, and may be missing.
+  # Stop when something is still looked for in the wrong place: it is in this
+  # package or in one it needs. The account programs may be missing.
   ! grep -rIn -e '/usr/libexec' -e 'x86_64-linux-gnu' "$pkgdir"
   grep -q '"/usr/lib/raye/calamares/modules/bootloader/main.py"' "$_lib/calamares/modules/bootloader/module.desc"
   grep -Pzoq 'resolve\(\)\.parent\n +/ "calamares/modules/rayedisk"' "$_lib/raye-disks"
   while read -r _path; do
-    [[ -e $pkgdir$_path || $_path == */raye-accountd || $_path == */raye-signin ]] ||
-      { echo "Not in the package: $_path" >&2; return 1; }
+    [[ -e $pkgdir$_path || -e $_path || $_path == */raye-accountd || $_path == */raye-signin ]] ||
+      { echo "In no package: $_path" >&2; return 1; }
   done < <(grep -rIohE '/usr/lib/raye/[A-Za-z0-9_./-]*[A-Za-z0-9_]' "$pkgdir" | sort -u)
 }
