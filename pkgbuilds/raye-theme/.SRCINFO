@@ -1,6 +1,6 @@
 pkgbase = raye-theme
 	pkgver = 1.0.30.r207.g18a7a98
-	pkgrel = 10
+	pkgrel = 11
 	url = https://github.com/Raye-Linux/theme
 	arch = any
 	license = CC-BY-SA-4.0
@@ -15,10 +15,14 @@ pkgbase = raye-theme
 	source = raye-desktop::git+https://github.com/Raye-Linux/desktop.git#commit=a3a712f58428641b28bfc1ceaca801d56d26f815
 	source = Poppins-Bold.ttf::https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/poppins/Poppins-Bold.ttf
 	source = arch-wordmark.py
+	source = 72-raye-start-screen.rules
+	source = raye-start-screen.conf
 	sha256sums = SKIP
 	sha256sums = SKIP
 	sha256sums = 983676516167748b74de6f4771fb384c664fd913acb8b471122ecacf5da5ea6c
 	sha256sums = 73b2583ffc1314aa7d673860b1014d46d336de3e8f4f09cbc28fbbe00b915d68
+	sha256sums = 1de0b8df2ccd211c2fb64ff2cc365dd8b69cd9251750055139e47487861c298f
+	sha256sums = 0519da656a068a0fd44712fbc3d00689394e3b63005d126ce329016dab544d17
 
 pkgname = raye-theme
 	pkgdesc = Raye look for Plasma: Night and Day themes, colours, wallpapers and terminal schemes

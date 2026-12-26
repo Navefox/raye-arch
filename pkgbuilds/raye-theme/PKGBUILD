@@ -11,7 +11,7 @@ pkgname=('raye-theme' 'raye-icon-theme' 'raye-cursor-theme' 'raye-sound-theme'
          'raye-sddm-theme' 'raye-plymouth-theme' 'raye-grub-theme'
          'raye-desktop-defaults')
 pkgver=1.0.30.r207.g18a7a98
-pkgrel=10
+pkgrel=11
 arch=('any')
 url="https://github.com/Raye-Linux/theme"
 license=('CC-BY-SA-4.0')
@@ -26,11 +26,15 @@ _fonts_commit=ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9
 source=("$pkgbase::git+https://github.com/Raye-Linux/theme.git#commit=$_commit"
         "raye-desktop::git+https://github.com/Raye-Linux/desktop.git#commit=$_desktop_commit"
         "Poppins-Bold.ttf::https://raw.githubusercontent.com/google/fonts/$_fonts_commit/ofl/poppins/Poppins-Bold.ttf"
-        'arch-wordmark.py')
+        'arch-wordmark.py'
+        '72-raye-start-screen.rules'
+        'raye-start-screen.conf')
 sha256sums=('SKIP'
             'SKIP'
             '983676516167748b74de6f4771fb384c664fd913acb8b471122ecacf5da5ea6c'
-            '73b2583ffc1314aa7d673860b1014d46d336de3e8f4f09cbc28fbbe00b915d68')
+            '73b2583ffc1314aa7d673860b1014d46d336de3e8f4f09cbc28fbbe00b915d68'
+            '1de0b8df2ccd211c2fb64ff2cc365dd8b69cd9251750055139e47487861c298f'
+            '0519da656a068a0fd44712fbc3d00689394e3b63005d126ce329016dab544d17')
 
 pkgver() {
   cd "$pkgbase"
@@ -158,6 +162,9 @@ package_raye-plymouth-theme() {
   # The picture stays until the sign-in screen paints.
   install -Dm644 -t "$pkgdir/usr/lib/systemd/system/plymouth-quit.service.d" \
     plymouth/systemd/plymouth-quit.service.d/raye-retain-splash.conf
+  # In a virtual machine the picture would come only seconds later.
+  install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" "$srcdir/72-raye-start-screen.rules"
+  install -Dm644 -t "$pkgdir/etc/mkinitcpio.conf.d" "$srcdir/raye-start-screen.conf"
 
   # This edition's boot screen reads "Raye Arch" where Raye's reads
   # "Raye Linux": the same typeface (Poppins Bold, SIL Open Font License),
@@ -173,6 +180,10 @@ package_raye-grub-theme() {
 
   cd "$pkgbase"
   _install_themes usr/share/grub/themes grub/raye
+  # Four entries fit, which is right for a screen of 600 lines. On a larger one
+  # the fifth, the earlier states, was below the edge with nothing to show it.
+  sed -i 's/^    height = 260$/    height = 50%-40/' "$pkgdir/usr/share/grub/themes/raye/theme.txt"
+  grep -q '^    height = 50%-40$' "$pkgdir/usr/share/grub/themes/raye/theme.txt"
 
   # GRUB draws only its own kind of font: made here from Inter, and loaded by
   # a step of grub-mkconfig that leaves them out under Secure Boot.

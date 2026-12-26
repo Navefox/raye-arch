@@ -1,0 +1,5 @@
+# The graphics card of a virtual machine names its screen a moment after it
+# appears. The start screen has looked for one by then, found none, and would
+# look again only once the system itself runs: have it look as soon as the text
+# console has found the screen.
+ACTION=="add", SUBSYSTEM=="graphics", KERNEL=="fb[0-9]*", DRIVERS=="virtio-pci", RUN+="/usr/bin/udevadm trigger --action=change --subsystem-match=drm --sysname-match=card*"
