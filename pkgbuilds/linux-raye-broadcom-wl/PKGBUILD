@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# Broadcom's Wi-Fi driver for the Raye kernel, for cards the kernel itself has
+# no driver for: in many laptops and Macs from 2008 to 2015. Without it those
+# have no Wi-Fi at all. The source, with the changes newer kernels need, and
+# Broadcom's own part come from Arch's broadcom-wl-dkms. That one would build
+# the module on each PC after every update; here it is built once.
+#
+# raye-hw-drivers (raye-base) installs this on a PC with such a card, and only
+# there. Raise _kernel with linux-raye.
+
+pkgname=linux-raye-broadcom-wl
+pkgver=6.30.223.271
+_kernel=7.3.8-1
+pkgrel=1
+pkgdesc="Broadcom's Wi-Fi driver for the Raye kernel"
+arch=('x86_64')
+url="https://www.broadcom.com/support/download-search?pf=Wireless+LAN+Infrastructure"
+license=('LicenseRef-Broadcom')
+depends=("linux-raye=$_kernel")
+makedepends=("broadcom-wl-dkms=$pkgver" 'clang' 'lld' 'llvm' "linux-raye-headers=$_kernel")
+conflicts=('broadcom-wl' 'broadcom-wl-dkms')
+# The flags of makepkg are for programs, not for the kernel.
+options=('!strip' '!debug' '!lto' '!buildflags')
+
+prepare() {
+  rm -rf "broadcom-wl-$pkgver"
+  cp -r "/usr/src/broadcom-wl-$pkgver" .
+}
+
+build() {
+  make -C "/usr/lib/modules/$_kernel-raye/build" M="$PWD/broadcom-wl-$pkgver" LLVM=1 modules
+}
+
+check() {
+  [[ $(modinfo -F vermagic "broadcom-wl-$pkgver/wl.ko") == "$_kernel-raye "* ]]
+}
+
+package() {
+  local _modules="$pkgdir/usr/lib/modules/$_kernel-raye/extramodules"
+  install -Dm644 -t "$_modules" "broadcom-wl-$pkgver/wl.ko"
+  llvm-strip --strip-debug "$_modules/wl.ko"
+  zstd -q --rm -19 -T0 "$_modules/wl.ko"
+
+  # The kernel's drivers for Broadcom's cards take hold of these too, and then
+  # give no Wi-Fi.
+  install -d "$pkgdir/usr/lib/modprobe.d"
+  printf 'blacklist %s\n' b43 b43legacy bcma brcmsmac ssb \
+    > "$pkgdir/usr/lib/modprobe.d/$pkgname.conf"
+
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" /usr/share/licenses/broadcom-wl-dkms/LICENSE
+}
