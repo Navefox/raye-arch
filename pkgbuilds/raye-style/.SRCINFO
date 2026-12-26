@@ -1,6 +1,6 @@
 pkgbase = raye-style
 	pkgdesc = Raye widget style, window decoration and QML controls
-	pkgver = 1.0.30.r207.g18a7a98
+	pkgver = 1.1.0.dev18.r452.g42944af
 	pkgrel = 1
 	url = https://github.com/Raye-Linux/theme
 	arch = x86_64
@@ -27,7 +27,7 @@ pkgbase = raye-style
 	depends = qt6-base
 	depends = qt6-declarative
 	depends = qt6-svg
-	source = raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=18a7a9820d635df6eff5ee88123afcc9a1e17e8e
+	source = raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=42944af84478d54ce98e6e859162ed450ec9d0b8
 	sha256sums = SKIP
 
 pkgname = raye-style

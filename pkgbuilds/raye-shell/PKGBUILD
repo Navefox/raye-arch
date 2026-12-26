@@ -15,8 +15,8 @@
 # taskbar button still shows that the app is starting.
 
 pkgname=raye-shell
-pkgver=1.0.30.r207.g18a7a98
-pkgrel=3
+pkgver=1.1.0.dev18.r452.g42944af
+pkgrel=1
 pkgdesc="Raye taskbar, Start menu, quick settings and lock screen for Plasma"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/theme"
@@ -24,34 +24,58 @@ license=('GPL-3.0-or-later')
 # The quick settings and taskbar QML import the network, sound, power and
 # Bluetooth modules of Plasma, and the snap script runs inside KWin.
 depends=('bluez-qt' 'kconfig' 'kcoreaddons' 'kglobalaccel' 'ki18n' 'kio' 'kservice' 'kwin'
-         'kwindowsystem' 'libplasma' 'plasma-activities-stats' 'plasma-nm' 'plasma-pa'
-         'plasma-workspace' 'powerdevil' 'qt6-base' 'qt6-declarative' 'raye-style')
+         'kwindowsystem' 'layer-shell-qt' 'libplasma' 'plasma-activities-stats' 'plasma-nm'
+         'plasma-pa' 'plasma-workspace' 'powerdevil' 'python' 'qt6-base' 'qt6-declarative'
+         'raye-style')
+optdepends=('raye-theme: the colours of a look, and its accent in the icons'
+            'raye-icon-theme: icons in the accent colour, and with a hat at Christmas'
+            'spectacle: screenshots and recordings from the game bar')
+# What the views of Raye Desktop build on, see shell/lib/data/desktop-api.
+provides=('raye-shell-api=2')
 makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja' 'plasma-wayland-protocols' 'qt6-svg'
              'vulkan-headers')
 checkdepends=('plasma-desktop')
 install=raye-shell.install
-_commit=18a7a9820d635df6eff5ee88123afcc9a1e17e8e
+_commit=42944af84478d54ce98e6e859162ed450ec9d0b8
 source=("raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=$_commit"
         'raye-stock-files'
         'raye-stock-files.hook'
         'test-stock-files.sh'
-        'launch-ring-kwin-6.8.patch')
+        'launch-ring-kwin-6.8.patch'
+        'desktop-shortcuts-pacman.patch')
 sha256sums=('SKIP'
             '7fccb4ed0d7ed850af0a566f19966ec2202196d9cdab4ad889df776171ce7127'
             '0f5cd6b5af6c6c59ed10c0cb88f2bd6e2fd49349673522ddc59885d0c410b09e'
             '23358f8bb356fd8a6bce23337ba69add15e6234e8e7fa4537d350e17b0c67c5e'
-            '9ea8a7d5e869289b4c47e4d45c74cfdc7ae62513961149c9fe88b829337184de')
+            '9ea8a7d5e869289b4c47e4d45c74cfdc7ae62513961149c9fe88b829337184de'
+            '9dc00aaaac3c08332e468317b0972df04f596e316564510059636936932ae246')
 
 pkgver() {
   cd raye-theme
   local _version
   _version=$(sed -n '1s/^raye-theme (\(.*\)) .*$/\1/p' debian/changelog)
-  printf '%s.r%s.g%s' "$_version" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+  printf '%s.r%s.g%s' "${_version//[-~]/.}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 
 prepare() {
   # Upstream writes the launch ring for KWin 6.6.
   patch -d raye-theme -Np1 -i "$srcdir/launch-ring-kwin-6.8.patch"
+
+  # An app that came along with another gets no shortcut on the desktop. Which
+  # ones did is asked of pacman instead of dpkg and apt.
+  patch -d raye-theme -Np1 -i "$srcdir/desktop-shortcuts-pacman.patch"
+
+  # Two of its links went beside the package folder: on Arch the variable has
+  # no /usr in front.
+  sed -i 's/{KDE_INSTALL_SYSTEMDUSERUNITDIR}\/default/{KDE_INSTALL_FULL_SYSTEMDUSERUNITDIR}\/default/' \
+    raye-theme/shell/desktopshortcuts/CMakeLists.txt
+
+  # The card about what is new stays away from the live system, known by
+  # mkarchiso's word on the kernel's command line.
+  sed -i 's/^ConditionKernelCommandLine=!boot=casper$/ConditionKernelCommandLine=!archisobasedir/' \
+    raye-theme/shell/whatsnew/data/raye-whatsnew.timer.in
+  grep -q '^ConditionKernelCommandLine=!archisobasedir$' \
+    raye-theme/shell/whatsnew/data/raye-whatsnew.timer.in
 
   # Upstream keeps its helper programs in /usr/libexec, which Arch does not
   # use. Every Raye package installs them in /usr/lib/raye and looks there.
@@ -88,6 +112,15 @@ build() {
 check() {
   ctest --test-dir build-ring --output-on-failure --no-tests=error
 
+  # The helpers that need no desktop.
+  local _test
+  for _test in desktopshortcuts/tests/test_shortcuts.py appicons/tests/test_{app_icons,steam_games,web_app_rules}.py; do
+    python -B -W ignore "raye-theme/shell/$_test"
+  done
+  python -B raye-theme/shell/holidayicons/tests/check_holiday_icons.py \
+    "$(find build-shell -type f -name raye-holiday-icons -perm -u+x)"
+  python -B raye-theme/shell/tests/desktop_api.py raye-theme/shell raye-theme/debian/control
+
   # Fails when Arch's Plasma asks for something Raye's files do not have.
   bash test-stock-files.sh ./raye-stock-files raye-theme/shell/osd raye-theme/lockscreen
 }
@@ -96,6 +129,22 @@ package() {
   local _lock=usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen
   DESTDIR="$pkgdir" cmake --install build-shell
   DESTDIR="$pkgdir" cmake --install build-ring
+
+  # Units upstream turns on by links in its package.
+  local _units=$pkgdir/usr/lib/systemd _unit
+  install -d "$_units"/user/default.target.wants "$_units"/system/{graphical,timers}.target.wants
+  for _unit in raye-app-icons.path raye-icons.path raye-icons.timer raye-holiday-icons-refresh.path; do
+    [[ -e $_units/user/$_unit ]]
+    ln -s "../$_unit" "$_units/user/default.target.wants/$_unit"
+  done
+  [[ -e $_units/system/raye-holiday-icons.service && -e $_units/system/raye-holiday-icons.timer ]]
+  ln -s ../raye-holiday-icons.service "$_units/system/graphical.target.wants/"
+  ln -s ../raye-holiday-icons.timer "$_units/system/timers.target.wants/"
+
+  for _unit in default.target.wants/raye-desktop-shortcuts.{path,service} \
+               graphical-session.target.wants/raye-whatsnew.timer; do
+    [[ -L $_units/user/$_unit ]]
+  done
 
   # The lock screen. Two of its files have the names of Plasma's own.
   install -Dm644 -t "$pkgdir/usr/share/raye/shell/lockscreen" \

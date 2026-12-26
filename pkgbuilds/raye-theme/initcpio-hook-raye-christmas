@@ -1,0 +1,6 @@
+#!/usr/bin/ash
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+run_earlyhook() {
+  /usr/bin/raye-christmas
+}

@@ -6,7 +6,7 @@
 # from the style/ and qml/ trees of the upstream theme repository.
 
 pkgname=raye-style
-pkgver=1.0.30.r207.g18a7a98
+pkgver=1.1.0.dev18.r452.g42944af
 pkgrel=1
 pkgdesc="Raye widget style, window decoration and QML controls"
 arch=('x86_64')
@@ -16,7 +16,7 @@ depends=('frameworkintegration' 'glibc' 'hicolor-icon-theme' 'kcmutils' 'kcolors
          'kcoreaddons' 'kdecoration' 'kguiaddons' 'ki18n' 'kiconthemes' 'kirigami' 'kwidgetsaddons'
          'kwindowsystem' 'libstdc++' 'qt6-base' 'qt6-declarative' 'qt6-svg')
 makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja')
-_commit=18a7a9820d635df6eff5ee88123afcc9a1e17e8e
+_commit=42944af84478d54ce98e6e859162ed450ec9d0b8
 source=("raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=$_commit")
 sha256sums=('SKIP')
 
@@ -24,7 +24,7 @@ pkgver() {
   cd raye-theme
   local _version
   _version=$(sed -n '1s/^raye-theme (\(.*\)) .*$/\1/p' debian/changelog)
-  printf '%s.r%s.g%s' "$_version" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+  printf '%s.r%s.g%s' "${_version//[-~]/.}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 
 build() {
@@ -42,6 +42,12 @@ package() {
   local _tree
   for _tree in style qml; do
     DESTDIR="$pkgdir" cmake --install "build-$_tree"
+  done
+
+  # Each look Settings offers beside Raye's own is one file.
+  local _look
+  for _look in windows7 windows10 retro blocks; do
+    [[ -s $pkgdir/usr/share/raye/looks/$_look/look.json ]]
   done
   install -Dm644 raye-theme/debian/copyright "$pkgdir/usr/share/licenses/$pkgname/copyright"
 }

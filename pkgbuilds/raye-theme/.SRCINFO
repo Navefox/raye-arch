@@ -1,9 +1,12 @@
 pkgbase = raye-theme
-	pkgver = 1.0.30.r207.g18a7a98
-	pkgrel = 13
+	pkgver = 1.1.0.dev18.r452.g42944af
+	pkgrel = 1
 	url = https://github.com/Raye-Linux/theme
 	arch = any
 	license = CC-BY-SA-4.0
+	checkdepends = kconfig
+	checkdepends = python-numpy
+	checkdepends = python-pytest
 	makedepends = fontconfig
 	makedepends = git
 	makedepends = grub
@@ -11,18 +14,24 @@ pkgbase = raye-theme
 	makedepends = python
 	makedepends = python-pillow
 	options = !strip
-	source = raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=18a7a9820d635df6eff5ee88123afcc9a1e17e8e
-	source = raye-desktop::git+https://github.com/Raye-Linux/desktop.git#commit=a3a712f58428641b28bfc1ceaca801d56d26f815
+	source = raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=42944af84478d54ce98e6e859162ed450ec9d0b8
+	source = raye-desktop::git+https://github.com/Raye-Linux/desktop.git#commit=9e00a3347b88a107709feffb27877224fee89e27
 	source = Poppins-Bold.ttf::https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/poppins/Poppins-Bold.ttf
 	source = arch-wordmark.py
 	source = 72-raye-start-screen.rules
 	source = raye-start-screen.conf
+	source = initcpio-install-raye-christmas
+	source = initcpio-hook-raye-christmas
+	source = test_raye_christmas.py
 	sha256sums = SKIP
 	sha256sums = SKIP
 	sha256sums = 983676516167748b74de6f4771fb384c664fd913acb8b471122ecacf5da5ea6c
-	sha256sums = 73b2583ffc1314aa7d673860b1014d46d336de3e8f4f09cbc28fbbe00b915d68
+	sha256sums = 16baddbe0fd09167924220bf3b05ad3daaf9640522f3ab695db9b7cb3ee7f0b2
 	sha256sums = 1de0b8df2ccd211c2fb64ff2cc365dd8b69cd9251750055139e47487861c298f
-	sha256sums = 0519da656a068a0fd44712fbc3d00689394e3b63005d126ce329016dab544d17
+	sha256sums = 0d6872a198a923e61cac7318bb4dd52c2f336e579bbf612ed62bdf9c3b6eafd6
+	sha256sums = f777fa506e515aad66bc7b1e33c8520a3907f9c88a5673cdaba94fb2165145a9
+	sha256sums = e7901d464e6ac420cfb74ff90a29967217686e7e496b2a55bf5d402048571fc8
+	sha256sums = 083c8f6bc7a2f0396208333b7c9b1050ddfde472a7d81557c689d5d5a9b2b9f2
 
 pkgname = raye-theme
 	pkgdesc = Raye look for Plasma: Night and Day themes, colours, wallpapers and terminal schemes
@@ -42,7 +51,7 @@ pkgname = raye-cursor-theme
 	pkgdesc = Raye pointers, light and dark
 
 pkgname = raye-sound-theme
-	pkgdesc = Raye sounds
+	pkgdesc = Raye sounds, a set for each look
 	depends = sound-theme-freedesktop
 
 pkgname = raye-sddm-theme
@@ -58,6 +67,7 @@ pkgname = raye-sddm-theme
 	depends = raye-shell
 	depends = raye-theme
 	depends = sddm
+	optdepends = orca: the screen reader of the sign-in screen
 
 pkgname = raye-plymouth-theme
 	pkgdesc = Raye boot splash for Plymouth

@@ -72,7 +72,7 @@ def main(theme, font_file):
     new_width = spots[-1][0] + spots[-1][1]
     shift = round(((right - left) - new_width) / 2)     # keeps the word centred
 
-    # The colour runs from blue to violet along the word.
+    # Any run of colour along the word goes on in the new letters.
     centres = [lx[j] + (boxes[j][0] + boxes[j][2]) / 2 - left for j in range(9)]
     cols = [colour(f"{theme}/logo-l{j}.png") for j in range(9)]
     run = [fit(centres, [c[i] for c in cols]) for i in range(3)]

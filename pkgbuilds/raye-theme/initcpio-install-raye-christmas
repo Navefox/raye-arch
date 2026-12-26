@@ -1,0 +1,33 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# mkinitcpio: the Christmas hat of Raye's start screen. The start screen
+# cannot read a date, only see whether a picture is there. raye-christmas
+# puts the picture there on the holidays, right before the screen starts.
+
+build() {
+  # Another start screen has no hat.
+  [[ $(plymouth-set-default-theme) == raye ]] || return 0
+  add_file /usr/lib/raye/raye-christmas /usr/bin/raye-christmas 755
+
+  # The time zone as a rule (EST5EDT,M3.2.0,M11.1.0): the day is then the one
+  # of this PC. A clock that is kept in local time needs none.
+  if [[ -r /etc/localtime ]] && ! grep -qsx LOCAL /etc/adjtime; then
+    tail -n 1 /etc/localtime | LC_ALL=C grep -aE '^[A-Za-z0-9<>+:,./-]+$' |
+      add_file - /usr/share/plymouth/themes/raye/time-zone 644
+  fi
+
+  if command -v add_systemd_drop_in > /dev/null; then
+    printf '[Service]\nExecStartPre=-/usr/bin/raye-christmas\n' |
+      add_systemd_drop_in plymouth-start.service raye-christmas
+  else
+    add_runscript
+  fi
+}
+
+help() {
+  cat <<'HELPEOF'
+This hook puts a Christmas hat on Raye's start screen from Christmas Eve to
+New Year's Day. It belongs right before the 'plymouth' hook.
+HELPEOF
+}

@@ -6,8 +6,8 @@
 # upstream theme repository.
 
 pkgname=raye-polkit-agent
-pkgver=1.0.30.r207.g18a7a98
-pkgrel=4
+pkgver=1.1.0.dev18.r452.g42944af
+pkgrel=1
 pkgdesc="Raye password prompt for administrator actions"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/theme"
@@ -16,7 +16,7 @@ license=('GPL-3.0-or-later')
 depends=('glib2' 'glibc' 'inter-font' 'layer-shell-qt' 'libstdc++' 'polkit' 'qt6-base'
          'qt6-declarative' 'raye-packages' 'raye-shell')
 makedepends=('cmake' 'git' 'ninja')
-_commit=18a7a9820d635df6eff5ee88123afcc9a1e17e8e
+_commit=42944af84478d54ce98e6e859162ed450ec9d0b8
 source=("raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=$_commit"
         'arch.patch')
 sha256sums=('SKIP'
@@ -26,7 +26,7 @@ pkgver() {
   cd raye-theme
   local _version
   _version=$(sed -n '1s/^raye-theme (\(.*\)) .*$/\1/p' debian/changelog)
-  printf '%s.r%s.g%s' "$_version" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+  printf '%s.r%s.g%s' "${_version//[-~]/.}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 
 prepare() {

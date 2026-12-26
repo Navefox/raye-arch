@@ -1,0 +1,141 @@
+diff --git a/shell/desktopshortcuts/raye-desktop-shortcut b/shell/desktopshortcuts/raye-desktop-shortcut
+index c0ff96c..5f789e8 100755
+--- a/shell/desktopshortcuts/raye-desktop-shortcut
++++ b/shell/desktopshortcuts/raye-desktop-shortcut
+@@ -24,58 +24,49 @@ import sys
+ import time
+ 
+ MARK = "X-Raye-Shortcut"
+-AUTO_STATES = "/var/lib/apt/extended_states"
+ OWNER_TRIES = 10  # two seconds apart
+ SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
+ 
+ 
+ class Env:
+-    def __init__(self, apps_dirs, desktop, state, enabled, auto_states=AUTO_STATES, owner=None):
++    def __init__(self, apps_dirs, desktop, state, enabled, dependencies=None, owner=None):
+         self.apps_dirs = apps_dirs
+         self.desktop = desktop
+         self.state = state
+         self.enabled = enabled
+-        self.auto_states = auto_states
++        self.dependencies = dependencies or needed_by_others
+         self.owner = owner or package_of
+ 
+ 
+ def package_of(path):
+-    """The Debian package a file came with, or None. dpkg writes it down a
+-    little after the file is there."""
++    """The package a file came with, or None. pacman writes it down a little
++    after the file is there."""
+     tries = OWNER_TRIES if path.startswith("/usr/share/") else 1
+     for left in range(tries, 0, -1):
+-        name = ask_dpkg(path)
+-        if name or left == 1:
+-            return name
++        names = ask_pacman("-Qqo", path)
++        if names or left == 1:
++            return names[0] if names else None
+         time.sleep(2)
+     return None
+ 
+ 
+-def ask_dpkg(path):
++def needed_by_others():
++    """What pacman installed only because another package needs it."""
++    return set(ask_pacman("-Qqd"))
++
++
++def ask_pacman(*question):
+     try:
+-        out = subprocess.run(["dpkg-query", "-S", path], capture_output=True, text=True, timeout=20,
+-                             env={**os.environ, "LC_ALL": "C"}).stdout
++        return subprocess.run(["pacman", *question], capture_output=True, text=True, timeout=20,
++                              env={**os.environ, "LC_ALL": "C"}).stdout.split()
+     except (OSError, subprocess.SubprocessError):
+-        return None
+-    for line in out.splitlines():
+-        if not line.startswith("diversion ") and ": " in line:
+-            return line.split(":", 1)[0].split(",")[0]
+-    return None
++        return []
+ 
+ 
+ def came_with_another(env, path):
+-    """apt installed it only because another package needs it. apt notes that
+-    before it unpacks the first file."""
+-    try:
+-        text = open(env.auto_states, encoding="utf-8", errors="replace").read()
+-    except OSError:
+-        return False
+-    auto = set()
+-    for block in text.split("\n\n"):
+-        keys = dict(l.split(": ", 1) for l in block.splitlines() if ": " in l)
+-        if keys.get("Auto-Installed", "").strip() == "1":
+-            auto.add(keys.get("Package", "").strip())
+-    return bool(auto) and env.owner(path) in auto
++    """The reason is written down together with the owner: owner first."""
++    owner = env.owner(path)
++    return owner is not None and owner in env.dependencies()
+ 
+ 
+ def read_enabled(paths):
+diff --git a/shell/desktopshortcuts/tests/test_shortcuts.py b/shell/desktopshortcuts/tests/test_shortcuts.py
+index d1d1153..728f6ca 100644
+--- a/shell/desktopshortcuts/tests/test_shortcuts.py
++++ b/shell/desktopshortcuts/tests/test_shortcuts.py
+@@ -3,6 +3,7 @@
+ import importlib.machinery
+ import importlib.util
+ import os
++import shutil
+ import tempfile
+ import unittest
+ 
+@@ -96,12 +97,8 @@ class Sync(Base):
+         self.assertEqual(self.on_desktop(), ["Mines.desktop"])
+ 
+     def test_an_app_that_came_with_another_gets_none(self):
+-        states = os.path.join(self.tmp.name, "extended_states")
+-        with open(states, "w") as f:
+-            f.write("Package: yelp\nArchitecture: amd64\nAuto-Installed: 1\n\n"
+-                    "Package: mines\nArchitecture: amd64\nAuto-Installed: 0\n")
+-        self.env.auto_states = states
+-        self.env.owner = lambda path: os.path.basename(path)[:-8].lower()
++        self.env.dependencies = lambda: {"yelp", "glibc"}
++        self.env.owner = lambda path: {"Yelp.desktop": "yelp", "Mines.desktop": "mines"}.get(os.path.basename(path))
+         shortcut.sync(self.env)
+         self.app("Yelp")
+         self.app("Mines")
+@@ -114,11 +111,9 @@ class Sync(Base):
+         self.app("Kate")
+ 
+         def owner(path):
+-            self.app("Gimp")  # dpkg goes on unpacking
++            self.app("Gimp")  # pacman goes on unpacking
+             return None
+-        self.env.auto_states = os.path.join(self.tmp.name, "extended_states")
+-        with open(self.env.auto_states, "w") as f:
+-            f.write("Package: yelp\nAuto-Installed: 1\n")
++        self.env.dependencies = lambda: {"yelp"}
+         self.env.owner = owner
+         shortcut.sync(self.env)
+         self.assertEqual(self.on_desktop(), ["Gimp.desktop", "Kate.desktop"])
+@@ -174,6 +169,17 @@ class Setting(unittest.TestCase):
+             self.assertTrue(shortcut.read_enabled([rc]))
+ 
+ 
++@unittest.skipUnless(shutil.which("pacman"), "no pacman")
++class Pacman(unittest.TestCase):
++    def test_who_a_file_belongs_to(self):
++        self.assertEqual(shortcut.package_of("/usr/bin/pacman"), "pacman")
++        self.assertIsNone(shortcut.package_of("/nowhere/a.desktop"))
++
++    def test_what_others_need(self):
++        self.assertIn("glibc", shortcut.needed_by_others() | {shortcut.package_of("/usr/lib/libc.so.6")})
++        self.assertLessEqual(shortcut.needed_by_others(), set(shortcut.ask_pacman("-Qq")))
++
++
+ class Watcher(unittest.TestCase):
+     """An upgrade changes the apps folder dozens of times in a few seconds."""
+ 
