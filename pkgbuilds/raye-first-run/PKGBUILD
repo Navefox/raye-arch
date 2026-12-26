@@ -12,15 +12,17 @@
 pkgbase=raye-first-run
 pkgname=('raye-setup-qml' 'raye-first-run')
 pkgver=3.0.2.r85.g787841d
-pkgrel=1
+pkgrel=2
 arch=('x86_64')
 url="https://github.com/Raye-Linux/installer"
 license=('GPL-3.0-or-later')
 makedepends=('cmake' 'git' 'ninja' 'qt6-base' 'qt6-declarative')
 checkdepends=('desktop-file-utils' 'python-pytest' 'raye-style')
 _commit=787841d3c5f91af7cc0d2c72962ca66b1e8b8818
-source=("$pkgbase::git+https://github.com/Raye-Linux/installer.git#commit=$_commit")
-sha256sums=('SKIP')
+source=("$pkgbase::git+https://github.com/Raye-Linux/installer.git#commit=$_commit"
+        'live-session.patch')
+sha256sums=('SKIP'
+            '46162215f08d9718e736ffa719ee42d090760bd1ec6e2b8f3664c505fd1d83bd')
 
 pkgver() {
   cd "$pkgbase"
@@ -30,6 +32,9 @@ pkgver() {
 }
 
 prepare() {
+  # No welcome on the live image: there is nothing installed yet to finish.
+  patch -d "$pkgbase" -p1 -i "$srcdir/live-session.patch"
+
   # Upstream keeps its helper programs in /usr/libexec, which Arch does not
   # use. Every Raye package installs them in /usr/lib/raye and looks there.
   grep -rIlZ '/usr/libexec/raye' "$pkgbase/app" |

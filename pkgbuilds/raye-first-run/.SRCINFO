@@ -1,6 +1,6 @@
 pkgbase = raye-first-run
 	pkgver = 3.0.2.r85.g787841d
-	pkgrel = 1
+	pkgrel = 2
 	url = https://github.com/Raye-Linux/installer
 	arch = x86_64
 	license = GPL-3.0-or-later
@@ -13,7 +13,9 @@ pkgbase = raye-first-run
 	makedepends = qt6-base
 	makedepends = qt6-declarative
 	source = raye-first-run::git+https://github.com/Raye-Linux/installer.git#commit=787841d3c5f91af7cc0d2c72962ca66b1e8b8818
+	source = live-session.patch
 	sha256sums = SKIP
+	sha256sums = 46162215f08d9718e736ffa719ee42d090760bd1ec6e2b8f3664c505fd1d83bd
 
 pkgname = raye-setup-qml
 	pkgdesc = The look of Raye Setup and the Raye welcome, as a QML module
@@ -32,7 +34,7 @@ pkgname = raye-first-run
 	depends = libstdc++
 	depends = qt6-base
 	depends = qt6-declarative
-	depends = raye-setup-qml=3.0.2.r85.g787841d-1
+	depends = raye-setup-qml=3.0.2.r85.g787841d-2
 	optdepends = raye-settings: the pages the welcome opens
 	optdepends = raye-store: the button that opens the Store
 	optdepends = raye-theme: the icon of the welcome

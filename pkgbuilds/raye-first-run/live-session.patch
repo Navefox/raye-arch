@@ -1,0 +1,29 @@
+--- a/app/firstrun/main.cpp
++++ b/app/firstrun/main.cpp
+@@ -129,6 +129,10 @@
+     QGuiApplication::setDesktopFileName(QStringLiteral("raye-first-run"));
+ 
+     const bool manual = app.arguments().contains(QStringLiteral("--welcome"));
++    QFile cmdline(QStringLiteral("/proc/cmdline"));
++    if (!manual && cmdline.open(QIODevice::ReadOnly) && FirstRun::liveSession(cmdline.readAll()))
++        return 0;
++
+     Keeper keeper;
+     const QString key = manual || QFile::exists(FirstRun::recoveryStamp()) ? QString() : keeper.readKey();
+     if (!manual && key.isEmpty() && QFile::exists(FirstRun::welcomeStamp()))
+--- a/app/firstrun/stamps.h
++++ b/app/firstrun/stamps.h
+@@ -33,6 +33,13 @@
+         && stamp.write(contents) == contents.size() && stamp.commit();
+ }
+ 
++// The live image starts with archisobasedir=: nobody has installed anything
++// yet, so there is no first sign-in to welcome.
++inline bool liveSession(const QByteArray &cmdline)
++{
++    return (' ' + cmdline.simplified()).contains(" archisobasedir=");
++}
++
+ inline bool markWelcomeDone()
+ {
+     return writeStamp(welcomeStamp(), "done\n");
