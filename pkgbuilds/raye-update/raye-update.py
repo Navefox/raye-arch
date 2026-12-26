@@ -16,6 +16,9 @@ What differs, because Arch differs:
 - Updates belong together: with one that needs a restart in the set, the
   whole set installs at the next start.
 - An install that was cut short is done again as a whole, over what is there.
+- pacman refuses a whole update when one new package does not fit what is
+  installed, such as an NVIDIA driver newer than the modules for the Raye
+  kernel. Like apt, this holds back that one and what goes with it.
 """
 
 import contextlib
@@ -45,7 +48,7 @@ BUSY = "unable to lock database: another install is under way"
 # systemd, the bus, the graphics drivers and the desktop itself.
 OFFLINE = re.compile(
     r"^(linux(-raye|-lts|-zen|-hardened|-rt)?(-headers)?$|linux-firmware|.*-ucode$|.*-dkms$|"
-    r"(lib32-)?nvidia-|grub$|shim|mkinitcpio|plymouth|"
+    r"(lib32-)?nvidia-|(linux-)?raye-nvidia|grub$|shim|mkinitcpio|plymouth|"
     r"(lib32-)?(glibc|gcc-libs|libgcc|libstdc\+\+|mesa|libdrm|libglvnd|wayland)$|"
     r"(lib32-)?(systemd|dbus)|vulkan-|lib32-vulkan-|"
     r"qt6-|kwin|plasma|sddm|xorg-xwayland$|libinput$|layer-shell-qt$|"
@@ -53,10 +56,14 @@ OFFLINE = re.compile(
     r"raye-(base|files|polkit-agent|shell|style|theme|tuning)$)")
 OFFLINE_GROUPS = ("kf6", "plasma")
 # after an install at start-up: a real restart, not just on to the desktop
-RESTART = re.compile(r"^(linux(-raye|-lts|-zen|-hardened|-rt)?$|(lib32-)?nvidia-|.*-dkms$|"
+RESTART = re.compile(r"^(linux(-raye|-lts|-zen|-hardened|-rt)?$|(lib32-)?nvidia-|"
+                     r"(linux-)?raye-nvidia|.*-dkms$|"
                      r"grub$|shim|glibc$|systemd$|dbus|linux-firmware|.*-ucode$)")
 KERNEL = re.compile(r"^linux(-raye|-lts|-zen|-hardened|-rt)?(-headers)?$")
-DRIVER = re.compile(r"^((lib32-)?nvidia-|linux-firmware|.*-ucode$|.*-dkms$)")
+DRIVER = re.compile(r"^((lib32-)?nvidia-|(linux-)?raye-nvidia|linux-firmware|.*-ucode$|.*-dkms$)")
+BREAKS = re.compile(r"^:: installing (\S+) \(.*\) breaks dependency ", re.M)
+NEEDS = re.compile(r"""(?:cannot resolve "[^"]*", a dependency of "|"""
+                   r"""unable to satisfy dependency '[^']*' required by )([^\s"]+)""")
 PACKAGE_FILE = re.compile(r"\.pkg\.tar(\.\w+)?(\.sig|\.part)?$")
 _STEP = re.compile(r"^(upgrading|installing|reinstalling|downgrading|removing) (\S+)\.\.\.")
 _HOOK = re.compile(r"^\(\s*(\d+)/(\d+)\) (.*)$")
@@ -225,14 +232,54 @@ def installed():
     return dict(line.split(" ", 1) for line in out.splitlines() if " " in line)
 
 
+def _tied_to(name, where, have):
+    """The installed packages whose new version asks for a certain version of
+    this one: pacman would bring it along again for them."""
+    def ask(*what):
+        return up.run(["pacman", *where, "--color", "never", *what], timeout=120)[1]
+    users = {u for line in re.findall(r"^Required By +: (.*)$", ask("-Sii", name), re.M)
+             for u in line.split()} & have.keys()
+    tied = set()
+    for block in ask("-Si", *sorted(users)).split("\n\n") if users else ():
+        who = re.search(r"^Name +: (\S+)$", block, re.M)
+        needs = re.search(r"^Depends On +: (.*)$", block, re.M)
+        if who and needs and re.search(rf"(^|\s){re.escape(name)}[<>=]", needs.group(1)):
+            tied.add(who.group(1))
+    return tied
+
+
+def _look():
+    """(what pacman would do or None, what it said, the packages that wait
+    until they fit)."""
+    held, have = set(), None
+    with _lists() as where:
+        while True:
+            rc, out, err = up.run(["pacman", *where, *QUIET, "-Sup", *_without(held),
+                                   "--print-format", "raye:%r|%n|%v|%s|%f"], timeout=600)
+            if rc == 0:
+                return out, "", held
+            said = out + err
+            have = have or installed()
+            broken = set(BREAKS.findall(said))
+            more = broken | set(NEEDS.findall(said))
+            for name in broken & held:
+                more |= _tied_to(name, where, have)
+            more = (more & have.keys()) - held
+            if not more:
+                return None, said, set()
+            held |= more
+
+
+def _without(held):
+    return ["--ignore", ",".join(sorted(held))] if held else []
+
+
 def _plan():
     """What an update would bring by the lists read last.
     (packages or None, what pacman said)."""
-    with _lists() as where:
-        rc, out, err = up.run(["pacman", *where, *QUIET, "-Sup",
-                               "--print-format", "raye:%r|%n|%v|%s|%f"], timeout=600)
-    if rc != 0:
-        return None, out + err
+    out, said, _ = _look()
+    if out is None:
+        return None, said
     plan = []
     for line in out.splitlines():
         if line.startswith("raye:"):
@@ -346,8 +393,9 @@ def fetch(state, total, timeout):
     watcher = threading.Thread(target=follow, daemon=True)
     watcher.start()
     try:
+        waits = _without(_look()[2])
         with _lists() as where:
-            rc, out, err = up.run(["pacman", *where, *QUIET, "--cachedir", up.ARCHIVES, "-Suw"],
+            rc, out, err = up.run(["pacman", *where, *QUIET, "--cachedir", up.ARCHIVES, "-Suw", *waits],
                                   timeout=timeout or 6 * 3600)
         return rc, out + err
     finally:
@@ -447,6 +495,11 @@ def _unsigned():
     return ["--config", config]
 
 
+def _options():
+    """For an install of what was downloaded."""
+    return [*_unsigned(), *_without(_look()[2])]
+
+
 def _pacman(args, on_step=None, on_percent=None, count=0):
     """Run pacman on the system. on_step(name) as each package or closing
     step starts. (return code, the last lines)."""
@@ -486,17 +539,17 @@ def install_packages(on_percent, followups=None, on_item=None):
     names = [p["name"] for p in state.pending]
     if not names:
         return True, ""
-    unsigned = _unsigned()
+    options = _options()
     with _new_lists():
         if again:
             # files may be cut in the middle: the whole set once more
-            rc, out = _pacman([*unsigned, "-Su", "--overwrite", "*", *names], on_item, on_percent, len(names))
+            rc, out = _pacman([*options, "-Su", "--overwrite", "*", *names], on_item, on_percent, len(names))
         else:
-            rc, out = _pacman([*unsigned, "-Su"], on_item, on_percent, len(names))
+            rc, out = _pacman([*options, "-Su"], on_item, on_percent, len(names))
         if rc != 0 and not again:
             up.log(f"raye-update: the first try failed, once more: {out[-600:]}")
             repair()
-            rc, more = _pacman([*unsigned, "-Su"], on_item, on_percent, len(names))
+            rc, more = _pacman([*options, "-Su"], on_item, on_percent, len(names))
             out = more if rc == 0 else out + more
     return rc == 0, out
 
@@ -531,9 +584,9 @@ def install_live(state, pins, offline, now):
     if point:
         up.APT_ENV["SNAP_PAC_SKIP"] = "y"
     try:
-        unsigned = _unsigned()
+        options = _options()
         with _new_lists():
-            rc, out = _pacman([*unsigned, "-Su"], on_step, on_percent, len(state.pending))
+            rc, out = _pacman([*options, "-Su"], on_step, on_percent, len(state.pending))
     finally:
         up.APT_ENV.pop("SNAP_PAC_SKIP", None)
     up.restore_point_after(point)

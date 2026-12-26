@@ -7,7 +7,7 @@
 
 pkgname=raye-update
 pkgver=3.0.0alpha4.r62.gd95fdd3
-pkgrel=1
+pkgrel=2
 pkgdesc="Raye Update: updates in the background, installed when the PC restarts"
 arch=('any')
 url="https://github.com/Raye-Linux/update"
@@ -20,9 +20,11 @@ optdepends=('fwupd: firmware updates'
 _commit=d95fdd3e7010a63ad2ffd19f60731c4ceb7508dc
 source=("$pkgname::git+https://github.com/Raye-Linux/update.git#commit=$_commit"
         'raye-update.py'
+        'test_raye_update.py'
         'raye-update.hook')
 sha256sums=('SKIP'
-            '562163f6f70f40048b323dd1a801eb12998e482113cf1cc2cae724e5500a6b87'
+            'd94075d16f7844316e588360cd26f52e912d063333ad9e2729a91675a76e2293'
+            '1dda370d370754a9785503c8d20a4f02169c6de6cb8443573624c9b9f3216f2f'
             '6eca92cc3299f03e032adec879048108c2d1bfc570782b030ae3b217d3c6cfb4')
 
 pkgver() {
@@ -47,6 +49,10 @@ check() {
   install -Dm644 "$pkgname/src/raye_update.py" test/raye_update.py
   install -Dm755 raye-update.py test/raye-update
   python -B test/raye-update status > /dev/null
+
+  # A package that does not fit yet waits, the rest of the update comes.
+  cp test_raye_update.py test/
+  python -B test/test_raye_update.py
 }
 
 package() {
