@@ -13,7 +13,7 @@
 pkgbase=raye-store
 pkgname=('raye-store' 'raye-windows-ui')
 pkgver=2.0.8.r87.g118433a
-pkgrel=2
+pkgrel=5
 arch=('x86_64')
 url="https://github.com/Raye-Linux/store"
 license=('GPL-3.0-or-later')
@@ -22,8 +22,10 @@ makedepends=('appstream' 'appstream-qt' 'cmake' 'extra-cmake-modules' 'flatpak' 
              'kwindowsystem' 'ninja' 'packagekit-qt6' 'python' 'qt6-base' 'qt6-declarative')
 checkdepends=('desktop-file-utils')
 _commit=118433aa6e13b4de67723aa4fa822424944ffaa6
-source=("$pkgbase::git+https://github.com/Raye-Linux/store.git#commit=$_commit")
-sha256sums=('SKIP')
+source=("$pkgbase::git+https://github.com/Raye-Linux/store.git#commit=$_commit"
+        'arch.patch')
+sha256sums=('SKIP'
+            '597da23a7f1f2c6edae77fc3a6f903c29f361ab3998783b3b434fdc4a15af6cf')
 
 pkgver() {
   cd "$pkgbase"
@@ -33,6 +35,16 @@ pkgver() {
 }
 
 prepare() {
+  # What is installed, and what a removal would take along, is asked of
+  # raye-packages. Without an answer the Store would let the desktop go.
+  patch -d "$pkgbase" -p1 -i "$srcdir/arch.patch"
+
+  # The name of this system and of its packages, in every language.
+  sed -i 's/Raye Linux/Raye Arch/g' "$pkgbase"/src/{main,installer}.cpp \
+    "$pkgbase"/src/qml/{SettingsPage,AppPage,ui/Format}.qml "$pkgbase"/po/*/raye-store.po
+  sed -i 's/"APT package"/"Arch package"/' "$pkgbase/src/qml/ui/Format.qml"
+  sed -i '/^msg\(id\|str\) /s/\bAPT\b/Arch/' "$pkgbase"/po/*/raye-store.po
+
   # Upstream keeps its helper programs in /usr/libexec, which Arch does not
   # use. Every Raye package installs them in /usr/lib/raye and looks there.
   grep -rIlZ --exclude-dir=.git '/usr/libexec/raye' "$pkgbase" |
@@ -69,7 +81,7 @@ package_raye-store() {
   depends=('appstream' 'appstream-qt' 'archlinux-appstream-data' 'bash' 'flatpak' 'glib2'
            'kconfig' 'kcoreaddons' 'kdbusaddons' 'kde-cli-tools' 'ki18n' 'kirigami'
            'knotifications' 'kwindowsystem' 'packagekit' 'packagekit-qt6' 'polkit' 'python'
-           'qt6-base' 'qt6-declarative' 'qt6-imageformats' 'qt6-svg' 'raye-style' 'systemd')
+           'qt6-base' 'qt6-declarative' 'qt6-imageformats' 'qt6-svg' 'raye-packages' 'raye-style' 'systemd')
   # The Store answers for Discover's command, which KDE's apps call.
   conflicts=('discover')
   optdepends=('fuse2: run AppImages that need the older FUSE library'

@@ -1,6 +1,6 @@
 pkgbase = raye-store
 	pkgver = 2.0.8.r87.g118433a
-	pkgrel = 2
+	pkgrel = 5
 	url = https://github.com/Raye-Linux/store
 	arch = x86_64
 	license = GPL-3.0-or-later
@@ -25,7 +25,9 @@ pkgbase = raye-store
 	makedepends = qt6-base
 	makedepends = qt6-declarative
 	source = raye-store::git+https://github.com/Raye-Linux/store.git#commit=118433aa6e13b4de67723aa4fa822424944ffaa6
+	source = arch.patch
 	sha256sums = SKIP
+	sha256sums = 597da23a7f1f2c6edae77fc3a6f903c29f361ab3998783b3b434fdc4a15af6cf
 
 pkgname = raye-store
 	pkgdesc = Raye Store: find, install and update apps, games and Windows programs
@@ -52,6 +54,7 @@ pkgname = raye-store
 	depends = qt6-declarative
 	depends = qt6-imageformats
 	depends = qt6-svg
+	depends = raye-packages
 	depends = raye-style
 	depends = systemd
 	optdepends = fuse2: run AppImages that need the older FUSE library

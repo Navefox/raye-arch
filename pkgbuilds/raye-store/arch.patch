@@ -1,0 +1,120 @@
+--- a/src/catalog.cpp
++++ b/src/catalog.cpp
+@@ -4,6 +4,7 @@
+ // The C library first: its headers use names Qt turns into macros.
+ #include <appstream.h>
+ 
++#include "packagetool.h"
+ #include "catalog.h"
+ #include "alternatives.h"
+ #include "windowsprograms.h"
+@@ -548,7 +549,7 @@
+     if (files.isEmpty())
+         return found;
+     QProcess dpkg;
+-    dpkg.start(QStringLiteral("dpkg-query"), QStringList{QStringLiteral("-S")} + files);
++    dpkg.start(packageTool("dpkg-query"), QStringList{QStringLiteral("-S")} + files);
+     dpkg.waitForFinished(20000);
+     found.insert(parseLauncherPackages(dpkg.readAllStandardOutput()));
+     return found;
+@@ -563,7 +564,7 @@
+     for (const QString &line : QString::fromUtf8(flatpak.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+         found.insert(QStringLiteral("app/") + line.trimmed());
+     QProcess dpkg;
+-    dpkg.start(QStringLiteral("dpkg-query"),
++    dpkg.start(packageTool("dpkg-query"),
+                {QStringLiteral("-W"),
+                 QStringLiteral("-f=${Package}\\t${db:Status-Abbrev}\\t${Pre-Depends}\\t${Depends}\\t${Recommends}\\t${Provides}\\n")});
+     dpkg.waitForFinished(20000);
+@@ -1718,8 +1719,8 @@
+ 
+ QStringList Catalog::defaultWatchFiles()
+ {
+-    // Flatpak and the Windows tool publish a change marker. Dpkg rewrites its status file.
+-    return {QStringLiteral("/var/lib/flatpak/.changed"), QStringLiteral("/var/lib/dpkg/status"),
++    // Flatpak and the Windows tool publish a change marker. pacman locks its database for each change.
++    return {QStringLiteral("/var/lib/flatpak/.changed"), QStringLiteral("/var/lib/pacman/db.lck"),
+             QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+                 + QStringLiteral("/raye/windows/.changed")};
+ }
+--- a/src/installer.cpp
++++ b/src/installer.cpp
+@@ -11,6 +11,7 @@
+ #include <gio/gio.h>
+ #pragma pop_macro("signals")
+ 
++#include "packagetool.h"
+ #include "installer.h"
+ #include "stdioguard.h"
+ #include "uninstallcommand.h"
+@@ -201,12 +202,12 @@
+         QStringLiteral("raye-files"),        QStringLiteral("raye-first-run"),
+         QStringLiteral("raye-polkit-agent"), QStringLiteral("raye-account"),
+         QStringLiteral("plasma-desktop"),    QStringLiteral("plasma-workspace"),
+-        QStringLiteral("plasma-session-wayland"), QStringLiteral("kwin-wayland"),
+-        QStringLiteral("sddm"),              QStringLiteral("xwayland"),
++        QStringLiteral("kwin"),              QStringLiteral("raye-base"),
++        QStringLiteral("sddm"),              QStringLiteral("xorg-xwayland"),
+         QStringLiteral("systemd"),           QStringLiteral("sudo"),
+-        QStringLiteral("apt"),               QStringLiteral("dpkg"),
+-        QStringLiteral("network-manager"),   QStringLiteral("pipewire"),
+-        QStringLiteral("grub-efi-amd64-signed"), QStringLiteral("shim-signed"),
++        QStringLiteral("pacman"),            QStringLiteral("glibc"),
++        QStringLiteral("networkmanager"),    QStringLiteral("pipewire"),
++        QStringLiteral("grub"),              QStringLiteral("linux-raye"),
+     };
+     // `apt-get --simulate remove <pkg>` prints lines like: "Remv raye-desktop [1.0.13]"
+     static const QRegularExpression remvRe(QStringLiteral("^Remv\\s+([^\\s:]+)"));
+@@ -628,7 +629,7 @@
+     if (flatpak)
+         list.start(QStringLiteral("flatpak"), {QStringLiteral("list"), QStringLiteral("--app"), QStringLiteral("--columns=ref")});
+     else
+-        list.start(QStringLiteral("dpkg-query"), {QStringLiteral("-W"), QStringLiteral("-f=${db:Status-Abbrev}"), job.ref});
++        list.start(packageTool("dpkg-query"), {QStringLiteral("-W"), QStringLiteral("-f=${db:Status-Abbrev}"), job.ref});
+     if (!list.waitForStarted(timeoutMs))
+         return Unknown;
+     if (!list.waitForFinished(timeoutMs)) {
+@@ -1725,7 +1726,7 @@
+         // Raye or desktop system packages ("kaboom" protection).
+         if (job.action == QLatin1String("remove") && job.source == QLatin1String("apt")) {
+             QProcess sim;
+-            sim.start(QStringLiteral("apt-get"), {QStringLiteral("--simulate"), QStringLiteral("remove"), job.ref});
++            sim.start(packageTool("apt-get"), {QStringLiteral("--simulate"), QStringLiteral("remove"), job.ref});
+             if (sim.waitForFinished(15000)) {
+                 const QString hit = Installer::protectedPackageRemoved(QString::fromUtf8(sim.readAllStandardOutput()));
+                 if (!hit.isEmpty()) {
+--- a/src/packagetool.h
++++ b/src/packagetool.h
+@@ -0,0 +1,13 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++
++#include <QFileInfo>
++#include <QString>
++
++// What asks dpkg or apt here is answered by raye-packages, from pacman's
++// database. Without it (in the tests) the name is looked up as it is.
++inline QString packageTool(const char *name)
++{
++    const QString ours = QStringLiteral("/usr/lib/raye/raye-") + QLatin1String(name);
++    return QFileInfo::exists(ours) ? ours : QString::fromLatin1(name);
++}
+--- a/src/uninstallcommand.cpp
++++ b/src/uninstallcommand.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "applink.h"
+ #include "installer.h"
++#include "packagetool.h"
+ 
+ #include <KLocalizedString>
+ #include <QIODevice>
+@@ -45,7 +46,7 @@
+         refs.append(QStringLiteral("app/") + line.trimmed());
+     return resolveUninstallTarget(argument, refs, [](const QString &desktopFile) {
+         QProcess owner;
+-        owner.start(QStringLiteral("dpkg-query"), {QStringLiteral("-S"), QStringLiteral("/usr/share/applications/") + desktopFile});
++        owner.start(packageTool("dpkg-query"), {QStringLiteral("-S"), QStringLiteral("/usr/share/applications/") + desktopFile});
+         owner.waitForFinished(20000);
+         // "firefox: /usr/share/applications/firefox.desktop"
+         const QString line = QString::fromUtf8(owner.readAllStandardOutput()).section(QLatin1Char('\n'), 0, 0);
