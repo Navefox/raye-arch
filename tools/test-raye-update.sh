@@ -3,7 +3,7 @@
 #
 # Tries Raye Update in a throwaway Arch with two small package sources of its
 # own: an update in use and one at start-up, a source that is down, an install
-# cut by a power loss, a file in the way, a wrong signature, a pause. Takes
+# cut by a power loss and its repair, a file in the way, a wrong signature, a pause. Takes
 # about 20 seconds and needs no administrator rights, but the clean Arch
 # tools/build-packages.sh makes and a copy of upstream's program.
 #
@@ -33,7 +33,7 @@ upstream=$(realpath "${1:?give raye_update.py of the update repository}")
   { echo "run tools/build-packages.sh first" >&2; exit 1; }
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/raye-update-test.XXXXXX")
 trap 'unshare --map-auto --map-root-user -- rm -rf -- "$work"' EXIT
-unshare --map-auto --map-root-user --mount --pid --fork --kill-child -- \
+unshare --map-auto --map-root-user --mount --net --pid --fork --kill-child -- \
   bash "$me" --inside "$upstream" "$work"
 exit
 
@@ -68,7 +68,11 @@ gpg --batch --quiet --passphrase '' --quick-gen-key 'Test <test@localhost>' ed25
 for f in /t/b/demo-app-*/*.zst; do gpg --batch --yes --detach-sign $f 2>/dev/null; done
 fp=$(gpg --list-keys --with-colons | sed -n 's/^fpr:*\([0-9A-F]*\):/\1/p' | head -1); gpg --export > /t/key.gpg; unset GNUPGHOME
 pacman-key --add /t/key.gpg >/dev/null 2>&1; pacman-key --lsign-key $fp >/dev/null 2>&1
+# The test has a network of its own, with nothing in it but this server.
+python3 -c 'import fcntl, socket, struct
+fcntl.ioctl(socket.socket(), 0x8914, struct.pack("16sH14x", b"lo", 1))'
 cd /t; python3 -m http.server -b 127.0.0.1 18931 >/dev/null 2>&1 & web=$!
+for _ in {1..300}; do (: </dev/tcp/127.0.0.1/18931) 2>/dev/null && break; sleep 0.1; done
 cat > /etc/pacman.conf <<P
 [options]
 Architecture = auto
@@ -110,8 +114,14 @@ rm /var/lib/pacman/local/demo-app-3-1/desc; mv /var/lib/pacman/local/demo-app-3-
 python3 - <<'P'
 import json; f='/var/lib/raye-update/state.json'; s=json.load(open(f)); s['phase']='installing'; s['installAttempts']=1; json.dump(s,open(f,'w'))
 P
+ok "a cut install is seen, by anyone" 'u cut-short && touch -d "1 hour ago" /var/lib/pacman/db.lck && setpriv --reuid=1000 --regid=1000 --clear-groups /usr/lib/raye/raye-update cut-short'
 u install-offline 2>/t/err2; ok "a cut install is finished at the next start" '[[ $(pacman -Q demo-app vulkan-demo 2>&1 | tr "\n" " ") == "demo-app 4-1 vulkan-demo 3-1 " && -s /usr/share/demo-app/data && ! -e /var/lib/pacman/db.lck ]] && pacman -Qkq demo-app'
 tail -3 /t/err2
+ok "nothing is cut short any more" '! u cut-short'
+rm /var/lib/pacman/local/demo-app-4-1/desc; : > /usr/share/demo-app/data; mv /t/one /t/one.off
+ok "no repair without its source, and it is not forgotten" '! u repair 2>/t/err4 && ! pacman -Q demo-app 2>/dev/null && u cut-short'
+mv /t/one.off /t/one
+ok "repaired once the source is back" 'u repair 2>/t/err4 && ! u cut-short && [[ $(pacman -Q demo-app) == "demo-app 4-1" && -s /usr/share/demo-app/data ]]'
 sleep 1.1; mk one demo-app 5; echo mine > /usr/share/mine; before=$(stat -c %Y /var/lib/pacman/sync/one.db)
 u auto; u install-live now 2>/t/err3
 ok "a file in the way: nothing changed, said so" '[[ $(pacman -Q demo-app) == "demo-app 4-1" && $(j "s[\"lastInstall\"][\"ok\"], s[\"count\"], s[\"needsRestart\"]") == "False 1 True" && $(cat /usr/share/mine) == mine ]]'

@@ -4,10 +4,14 @@
 # Raye Update with pacman in the place of apt. Upstream's program is used as
 # it is; raye-update.py replaces the functions that talk to the package
 # manager. tools/test-raye-update.sh tries it in a throwaway Arch.
+#
+# Left out: the second updater in Rust (raye-update-rs), which only knows apt
+# (Settings goes on with this one without it), the switch from Ubuntu's kernel
+# to Raye's, and the files that keep apt's own timers quiet.
 
 pkgname=raye-update
-pkgver=3.0.0alpha4.r62.gd95fdd3
-pkgrel=2
+pkgver=3.1.0dev10.r90.g08618ea
+pkgrel=1
 pkgdesc="Raye Update: updates in the background, installed when the PC restarts"
 arch=('any')
 url="https://github.com/Raye-Linux/update"
@@ -17,14 +21,14 @@ makedepends=('git')
 optdepends=('fwupd: firmware updates'
             'plymouth: the progress on the start screen'
             'snapper: restore points before and after an update')
-_commit=d95fdd3e7010a63ad2ffd19f60731c4ceb7508dc
+_commit=08618ea8950431183d156bb00f6f1070f47d7cee
 source=("$pkgname::git+https://github.com/Raye-Linux/update.git#commit=$_commit"
         'raye-update.py'
         'test_raye_update.py'
         'raye-update.hook')
 sha256sums=('SKIP'
-            'd94075d16f7844316e588360cd26f52e912d063333ad9e2729a91675a76e2293'
-            '1dda370d370754a9785503c8d20a4f02169c6de6cb8443573624c9b9f3216f2f'
+            '97e5dd3f5a0441ae67b318b634e21dd0f5a038c446a722e5d12f0b8aebaa45ff'
+            '8b07115558f545343b02cb2f87699f9d2493d620a8d0610a8872b8da9ed59841'
             '6eca92cc3299f03e032adec879048108c2d1bfc570782b030ae3b217d3c6cfb4')
 
 pkgver() {
@@ -50,7 +54,8 @@ check() {
   install -Dm755 raye-update.py test/raye-update
   python -B test/raye-update status > /dev/null
 
-  # A package that does not fit yet waits, the rest of the update comes.
+  # A package that does not fit yet waits, the rest of the update comes. An
+  # install that was cut short is finished, a full start partition is named.
   cp test_raye_update.py test/
   python -B test/test_raye_update.py
 }

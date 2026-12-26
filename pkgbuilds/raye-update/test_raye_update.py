@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What Raye Update does when a new package does not fit: asked of the real
-pacman, with a system and a repository made of empty packages."""
+"""What Raye Update does when a new package does not fit, when an install was
+cut short and when the start partition is full: asked of the real pacman, with
+a system and a repository made of empty packages."""
 import importlib.machinery
 import importlib.util
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -16,15 +18,24 @@ def load(where):
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     loader.exec_module(module)
     module.LISTS, module.PACMAN_DB = where + "/lists", where + "/db"
+    module.HALF_IN = where + "/state/half-in"
+    module.up.STATE = where + "/state/state.json"
+    module.up.BOOT_DIR = where + "/boot"
+    module.up.log = lambda text: None
     return module
 
 
-class HoldBack(unittest.TestCase):
+FULL_BOOT = "error: Partition /boot too full: 61440 blocks needed, 2048 blocks free\n" \
+            "error: not enough free disk space\n"
+FULL_DISK = "error: Partition / too full: 90000 blocks needed, 10 blocks free\n"
+
+
+class World(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.dir = d.name
-        for name in ("db/local", "db/sync", "lists/sync", "repo", "bin"):
+        for name in ("db/local", "db/sync", "lists/sync", "repo", "bin", "state", "boot"):
             os.makedirs(os.path.join(self.dir, name))
         self.write("db/local/ALPM_DB_VERSION", "9\n")
         self.write("pacman.conf", f"[options]\nArchitecture = x86_64\nSigLevel = Never\n"
@@ -55,14 +66,19 @@ class HoldBack(unittest.TestCase):
         subprocess.run(["bsdtar", "-cf", file, "--zstd", ".PKGINFO"], cwd=repo, check=True)
         self.offered.append(file)
 
-    def plan(self):
+    def publish(self):
         repo = os.path.join(self.dir, "repo")
         subprocess.run(["repo-add", "-q", "test.db.tar.gz", *self.offered], cwd=repo, check=True, capture_output=True)
         os.replace(os.path.join(repo, "test.db.tar.gz"), os.path.join(self.dir, "lists/sync/test.db"))
-        update = load(self.dir)
+        return load(self.dir)
+
+    def plan(self):
+        update = self.publish()
         plan, said = update._plan()
         return plan and sorted(p["name"] for p in plan), update._look()[2], said
 
+
+class HoldBack(World):
     def test_all_of_it(self):
         self.have("one", "1-1")
         self.have("two", "1-1", "one=1-1")
@@ -105,6 +121,126 @@ class HoldBack(unittest.TestCase):
         self.have("ours", "1-1", "library=1-1")
         self.offer("library", "2-1")
         self.assertEqual(self.plan(), ([], {"library"}, ""))
+
+
+class CutShort(World):
+    def cut(self):
+        self.have("one", "1-1")
+        self.have("two", "2-1")
+        self.offer("one", "2-1")
+        self.offer("two", "3-1")
+        self.write("db/local/two-2-1/desc", "")
+        update = self.publish()
+        shutil.copy(self.dir + "/lists/sync/test.db", self.dir + "/db/sync/test.db")
+        update.busy = lambda paths=None: False
+        return update
+
+    def test_a_package_that_was_half_in_is_not_forgotten(self):
+        update = self.cut()
+        self.assertTrue(update.cut_short())
+        update._pacman = lambda args, *rest: (1, "error: failed retrieving file 'two'")
+        self.assertIn("two", update.repair())
+        self.assertFalse(os.path.exists(self.dir + "/db/local/two-2-1"))
+        self.assertTrue(update.cut_short())
+        # pacman does not know it any more, the next update brings it all the same
+        self.assertEqual(sorted(p["name"] for p in update._plan()[0]), ["one", "two"])
+        self.have("two", "3-1")
+        self.assertFalse(update.cut_short())
+
+    def test_one_there_is_no_more_does_not_stop_the_rest(self):
+        update = self.cut()
+        os.makedirs(self.dir + "/db/local/gone-1-1")
+        asked = []
+        update._pacman = lambda args, *rest: (asked.append(args[3:]) or 1, "error: failed retrieving file 'two'")
+        update.repair()
+        self.assertEqual((asked, update.half_in()), ([["two"]], ["two"]))
+        self.assertEqual(sorted(p["name"] for p in update._plan()[0]), ["one", "two"])
+
+    def test_repaired(self):
+        update = self.cut()
+
+        def pacman(args, *rest):
+            self.assertEqual(args, ["-S", "--overwrite", "*", "two"])
+            self.have("two", "2-2")
+            return 0, ""
+        update._pacman = pacman
+        state = update.up.load()
+        self.assertTrue(update.heal(state))
+        self.assertIsNone(state.error)
+        self.assertFalse(update.cut_short() or os.path.exists(update.HALF_IN))
+
+    def test_no_room_to_finish_it_is_said_each_time(self):
+        update = self.cut()
+        for text, code in ((FULL_BOOT, "boot-full"), (FULL_DISK, "no-space")):
+            update._pacman = lambda args, *rest: (1, text)
+            state = update.up.load()
+            self.assertFalse(update.heal(state))
+            self.assertEqual((state.phase, state.error["code"]), ("error", code))
+            self.assertTrue(update.cut_short())
+
+    def test_the_commands_for_others(self):
+        update = self.cut()
+        self.assertEqual(update.main(["raye-update", "cut-short"]), 0)
+        self.have("two", "3-1")
+        os.unlink(self.dir + "/db/local/two-2-1/desc")
+        os.unlink(self.dir + "/db/local/two-2-1/files")
+        os.rmdir(self.dir + "/db/local/two-2-1")
+        self.assertEqual(update.main(["raye-update", "cut-short"]), 1)
+
+
+class Room(World):
+    def boot(self, free, **sizes):
+        update = load(self.dir)
+        for name, size in sizes.items():
+            name = name.replace("_", "-") + (".img" if name.startswith("initramfs") else "")
+            with open(os.path.join(self.dir, "boot", name), "wb") as f:
+                f.truncate(size << 20)
+        update.up.free_bytes = lambda path: free << 20
+        return lambda *names: update.no_room_to_start([{"name": n, "from": "1", "to": "2"} for n in names], [])
+
+    def test_a_kernel_takes_the_place_of_the_one_before(self):
+        # 16 + 144 MB there: a quarter more, and 20 to spare
+        self.assertFalse(self.boot(60, vmlinuz_linux_raye=16, initramfs_linux_raye=144)("linux-raye"))
+        self.assertTrue(self.boot(59)("linux-raye", "editor"))
+        self.assertFalse(self.boot(59)("linux-raye-headers", "editor"))
+
+    def test_another_kernel_needs_all_of_it(self):
+        self.assertTrue(self.boot(170, vmlinuz_linux_raye=16, initramfs_linux_raye=144)("linux"))
+        self.assertFalse(self.boot(180)("linux"))
+
+    def test_a_driver_only_makes_the_image_again(self):
+        self.assertFalse(self.boot(20, vmlinuz_linux_raye=16, initramfs_linux_raye=144)("nvidia-utils"))
+        self.assertTrue(self.boot(19)("nvidia-utils"))
+        self.assertFalse(self.boot(0)("editor"))
+
+    def test_a_pc_that_starts_from_somewhere_else(self):
+        self.assertFalse(self.boot(1)("linux-raye"))
+
+    def test_what_is_full(self):
+        update = load(self.dir)
+        for text, full in (
+                (FULL_BOOT, "boot-full"), (FULL_DISK, "no-space"), ("", ""), ("error: no such package", ""),
+                ("install: error writing '/boot/vmlinuz-linux-raye': No space left on device", "boot-full"),
+                ("zstd: error 70 : Write error : cannot write block : No space left on device\n"
+                 "==> ERROR: Initcpio image generation FAILED: 'zstd' reported an error", "boot-full"),
+                ("error: could not extract /usr/bin/x (Write failed: No space left on device)", "no-space")):
+            self.assertEqual(update.up.what_is_full(text), full, text)
+            state = update.up.load()
+            update.up.install_error(state, text)
+            self.assertEqual(state.error["code"], full or "install-failed")
+
+    def test_an_image_that_could_not_be_written_is_no_success(self):
+        update = load(self.dir)
+        said = "zstd: error 70 : No space left on device\n==> ERROR: Initcpio image generation FAILED: 'zstd'\n"
+        state = update.up.load()
+        state.pending = [{"name": "linux-raye", "from": "1-1", "to": "2-1"}]
+        update.up.load = lambda path=None: state
+        update.cut_short, update.repair = lambda: False, lambda: ""
+        update._options, update._new_lists = lambda: [], update.contextlib.nullcontext
+        update._pacman = lambda *a, **k: (0, said)
+        self.assertEqual(update.install_packages(None), (False, said))
+        update._pacman = lambda *a, **k: (0, "")
+        self.assertEqual(update.install_packages(None), (True, ""))
 
 
 if __name__ == "__main__":

@@ -6,7 +6,9 @@ The program is upstream's raye_update.py, unchanged: the state file, the
 pause, active hours, the wait for a game, a metered network or a battery,
 firmware, the install at start-up and its screen. This file puts pacman in
 the place of apt, one function at a time, so Settings, the Start menu and the
-notices read the same state and call the same commands.
+notices read the same state and call the same commands. Two commands are only
+here, for raye-care: "cut-short" says whether an install was (0) or not (1),
+"repair" finishes it.
 
 What differs, because Arch differs:
 
@@ -16,6 +18,9 @@ What differs, because Arch differs:
 - Updates belong together: with one that needs a restart in the set, the
   whole set installs at the next start.
 - An install that was cut short is done again as a whole, over what is there.
+  A package that was half in stays noted (HALF_IN) until it is whole again.
+- A new kernel takes the place of the one before it, so there are no old ones
+  to remove. Without room for it on the start partition the update waits.
 - pacman refuses a whole update when one new package does not fit what is
   installed, such as an NVIDIA driver newer than the modules for the Raye
   kernel. Like apt, this holds back that one and what goes with it.
@@ -31,6 +36,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -40,6 +46,7 @@ PACMAN_DB = "/var/lib/pacman"
 PACMAN_LOG = "/var/log/pacman.log"
 LISTS = "/var/lib/raye-update/lists"
 CONFIGS = "/run/raye-update/pacman"
+HALF_IN = "/var/lib/raye-update/half-in"
 QUIET = ["--noconfirm", "--noprogressbar", "--color", "never"]
 BUSY = "unable to lock database: another install is under way"
 
@@ -57,10 +64,17 @@ OFFLINE = re.compile(
 OFFLINE_GROUPS = ("kf6", "plasma")
 # after an install at start-up: a real restart, not just on to the desktop
 RESTART = re.compile(r"^(linux(-raye|-lts|-zen|-hardened|-rt)?$|(lib32-)?nvidia-|"
-                     r"(linux-)?raye-nvidia|.*-dkms$|"
+                     r"(linux-)?raye-nvidia|linux-raye-broadcom|.*-dkms$|"
                      r"grub$|shim|glibc$|systemd$|dbus|linux-firmware|.*-ucode$)")
 KERNEL = re.compile(r"^linux(-raye|-lts|-zen|-hardened|-rt)?(-headers)?$")
-DRIVER = re.compile(r"^((lib32-)?nvidia-|(linux-)?raye-nvidia|linux-firmware|.*-ucode$|.*-dkms$)")
+DRIVER = re.compile(r"^((lib32-)?nvidia-|(linux-)?raye-nvidia|linux-raye-broadcom|linux-firmware|.*-ucode$|.*-dkms$)")
+# what the image the PC starts from is made again for
+BOOT_IMAGE = re.compile(r"^(mkinitcpio|systemd|cryptsetup|lvm2|device-mapper|plymouth|btrfs-progs)$")
+NO_ROOM = re.compile(r"^.*(?:No space left on device|not enough free disk space|Partition \S+ too full).*$", re.M)
+IMAGE_FAILED = re.compile(r"image generation FAILED|error writing '/(boot|efi)/")
+# they change what is installed; someone who is not root cannot see who holds the lock
+AT_WORK = {"pacman", "packagekitd", "pamac-daemon"}
+LOCK_AGE = 600
 BREAKS = re.compile(r"^:: installing (\S+) \(.*\) breaks dependency ", re.M)
 NEEDS = re.compile(r"""(?:cannot resolve "[^"]*", a dependency of "|"""
                    r"""unable to satisfy dependency '[^']*' required by )([^\s"]+)""")
@@ -87,6 +101,14 @@ def _held(path):
                 return True
         except OSError:
             continue
+    if os.geteuid() == 0:
+        return False
+    for name in glob.iglob("/proc/[0-9]*/comm"):
+        with contextlib.suppress(OSError), open(name) as f:
+            if f.read().strip() in AT_WORK:
+                return True
+    with contextlib.suppress(OSError):
+        return time.time() - os.lstat(path).st_mtime < LOCK_AGE
     return False
 
 
@@ -116,33 +138,122 @@ def broken_entries():
     return found
 
 
+def half_in():
+    """Packages that were half in and did not go in again yet. pacman does
+    not know them any more, so each update asks for them by name."""
+    try:
+        with open(HALF_IN) as f:
+            names = set(f.read().split())
+    except OSError:
+        return []
+    return sorted(names - installed().keys()) if names else []
+
+
+def _note_half_in(names):
+    if not names:
+        with contextlib.suppress(OSError):
+            os.unlink(HALF_IN)
+        return
+    os.makedirs(os.path.dirname(HALF_IN), exist_ok=True)
+    with open(HALF_IN + ".new", "w") as f:
+        f.write("\n".join(sorted(names)) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(HALF_IN + ".new", HALF_IN)
+
+
 def cut_short():
     if busy():
         return False
-    return os.path.lexists(_lock_file()) or bool(broken_entries())
+    return os.path.lexists(_lock_file()) or bool(broken_entries()) or bool(half_in())
 
 
 def repair():
     """Finish what was cut short: the leftover lock goes, and a package that
-    was half in goes in again from the lists the system has."""
+    was half in goes in again from the lists the system has. What pacman said
+    when that failed, else ""."""
     if busy():
-        return
+        return ""
     with contextlib.suppress(OSError):
         os.unlink(_lock_file())
-    names = set()
-    for entry in broken_entries():
-        names.add(entry.rsplit("-", 2)[0])
+    broken = broken_entries()
+    names = {entry.rsplit("-", 2)[0] for entry in broken} | set(half_in())
+    _note_half_in(names)                   # first: the power can go again
+    for entry in broken:
         shutil.rmtree(os.path.join(PACMAN_DB, "local", entry), ignore_errors=True)
-    if names:
-        rc, out = _pacman(["-S", "--overwrite", "*", *sorted(names)])
-        up.log("raye-update: put in again after an install that was cut short: "
-               + ", ".join(sorted(names)) + ("" if rc == 0 else f" (failed: {out[-300:]})"))
+    there = _again()
+    _note_half_in(there)
+    gone = sorted(names.difference(there, installed()))
+    if gone:
+        up.log("raye-update: half in after an install that was cut short, and no source has it: " + ", ".join(gone))
+    if not there:
+        return ""
+    rc, out = _pacman(["-S", "--overwrite", "*", *there])
+    up.log("raye-update: put in again after an install that was cut short: "
+           + ", ".join(there) + ("" if rc == 0 else f" (failed: {out[-300:]})"))
+    _note_half_in(half_in())
+    return "" if rc == 0 else out
 
 
 def heal(state):
-    if cut_short():
-        up.log("raye-update: an earlier update was interrupted, repairing it")
-        repair()
+    """False when there is no room to finish an install that was cut short:
+    the state says what is full. Any other reason is no reason to stop, the
+    update that comes brings the package again."""
+    if busy() or not cut_short():
+        return True
+    up.log("raye-update: an earlier update was interrupted, repairing it")
+    phase = state.phase
+    state.phase, state.waitReason = "repairing", ""
+    up.save_run(state)
+    said = repair()
+    state.phase = phase if phase not in ("error", "repairing") else "idle"
+    full = what_is_full(said)
+    if full:
+        up.log(f"raye-update: the interrupted update could not be repaired ({full})")
+        up.set_error(state, full, NO_ROOM.search(said).group(0).strip())
+        return False
+    return True
+
+
+# --- room to install ----------------------------------------------------------
+
+def what_is_full(text):
+    """"boot-full" when the start partition has no room, "no-space" when the
+    disk has none, "" when it is something else."""
+    m = NO_ROOM.search(text or "")
+    if not m:
+        return ""
+    line = m.group(0)
+    if re.search(r"Partition /(boot|efi)\b|['\" ]/(boot|efi)/", line):
+        return "boot-full"
+    # what packs the start-up image names no file
+    if not re.search(r"Partition |['\" ]/\w", line) and IMAGE_FAILED.search(text):
+        return "boot-full"
+    return "no-space"
+
+
+def no_room_to_start(plan, firmware=None):
+    """True when the start partition has no room for what this update puts
+    there. The old kernel and its images go first; mkinitcpio takes a quarter
+    more for a new one."""
+    kernels = [p["name"] for p in plan or () if KERNEL.match(p["name"]) and not p["name"].endswith("-headers")]
+    if not kernels and not any(DRIVER.match(p["name"]) or BOOT_IMAGE.match(p["name"]) for p in plan or ()):
+        return False
+    sizes = {os.path.basename(path): size for path, (size, _time) in boot_files().items()
+             if os.path.dirname(path) == up.BOOT_DIR}
+    images = [n for n in sizes if n.startswith("initramfs-")]
+    if not images:
+        return False                       # this PC starts from somewhere else
+    need = up.BOOT_SPARE
+    for name in kernels:
+        old = sum(sizes.get(n, 0) for n in
+                  (f"vmlinuz-{name}", f"initramfs-{name}.img", f"initramfs-{name}-fallback.img"))
+        need += old // 4 if old else max(sizes[n] for n in images) + max(
+            (size for n, size in sizes.items() if n.startswith("vmlinuz-")), default=0)
+    free = up.free_bytes(up.BOOT_DIR)
+    if free is None or free >= need:
+        return False
+    up.log(f"raye-update: {up.BOOT_DIR} has {free >> 20} MB free and this update needs {need >> 20} MB, it waits")
     return True
 
 
@@ -253,9 +364,10 @@ def _look():
     until they fit)."""
     held, have = set(), None
     with _lists() as where:
+        again = _again(where)
         while True:
             rc, out, err = up.run(["pacman", *where, *QUIET, "-Sup", *_without(held),
-                                   "--print-format", "raye:%r|%n|%v|%s|%f"], timeout=600)
+                                   "--print-format", "raye:%r|%n|%v|%s|%f", *again], timeout=600)
             if rc == 0:
                 return out, "", held
             said = out + err
@@ -268,6 +380,11 @@ def _look():
             if not more:
                 return None, said, set()
             held |= more
+
+
+def _again(where=()):
+    """The packages that were half in, those there still are."""
+    return [n for n in half_in() if up.run(["pacman", *where, "-Si", n], timeout=120)[0] == 0]
 
 
 def _without(held):
@@ -313,7 +430,7 @@ def list_updates(on_percent=None, timeout=3600):
 
 def classify_error(text):
     text = text or ""
-    if re.search(r"No space left|not enough free disk space|too full", text):
+    if NO_ROOM.search(text):
         return "no-space"
     if re.search(r"are in conflict|unresolvable package conflicts|could not satisfy dependencies|"
                  r"breaks dependency|unable to satisfy dependency", text):
@@ -395,7 +512,7 @@ def fetch(state, total, timeout):
     try:
         waits = _without(_look()[2])
         with _lists() as where:
-            rc, out, err = up.run(["pacman", *where, *QUIET, "--cachedir", up.ARCHIVES, "-Suw", *waits],
+            rc, out, err = up.run(["pacman", *where, *QUIET, "--cachedir", up.ARCHIVES, "-Suw", *waits, *_again(where)],
                                   timeout=timeout or 6 * 3600)
         return rc, out + err
     finally:
@@ -539,7 +656,9 @@ def install_packages(on_percent, followups=None, on_item=None):
     names = [p["name"] for p in state.pending]
     if not names:
         return True, ""
-    options = _options()
+    if not again and no_room_to_start(state.pending):
+        return False, f"Partition {up.BOOT_DIR} too full for the new start-up files"
+    options = [*_options(), *_again()]
     with _new_lists():
         if again:
             # files may be cut in the middle: the whole set once more
@@ -551,7 +670,8 @@ def install_packages(on_percent, followups=None, on_item=None):
             repair()
             rc, more = _pacman([*options, "-Su"], on_item, on_percent, len(names))
             out = more if rc == 0 else out + more
-    return rc == 0, out
+    # pacman goes on when the start-up image could not be written
+    return rc == 0 and not (IMAGE_FAILED.search(out) and what_is_full(out)), out
 
 
 def install_live(state, pins, offline, now):
@@ -584,7 +704,7 @@ def install_live(state, pins, offline, now):
     if point:
         up.APT_ENV["SNAP_PAC_SKIP"] = "y"
     try:
-        options = _options()
+        options = [*_options(), *_again()]
         with _new_lists():
             rc, out = _pacman([*options, "-Su"], on_step, on_percent, len(state.pending))
     finally:
@@ -618,6 +738,10 @@ def install_live(state, pins, offline, now):
         state.needsRestart = True
         if rc != 0:
             state.lastInstall["restartSet"] = state.readyId
+        if rc != 0 and what_is_full(out):
+            # a restart would run out of room the same way
+            up.install_error(state, out)
+            state.readyId, state.needsRestart = "", False
     else:
         state.phase, state.readyId, state.needsRestart = "idle", "", False
         state.totalBytes = state.downloadedBytes = 0
@@ -722,6 +846,21 @@ def channel_command(args):
     return 1
 
 
+def main(argv):
+    command = argv[1:]
+    if command == ["cut-short"]:
+        return 0 if cut_short() else 1
+    if command == ["repair"]:
+        if os.geteuid() != 0:
+            print("raye-update: needs root", file=sys.stderr)
+            return 1
+        state = up.load()
+        whole = heal(state)
+        up.save_run(state)
+        return 0 if whole and not cut_short() else 1
+    return up.main(argv)
+
+
 # --- in the place of apt ------------------------------------------------------
 
 _boot_files, _install_offline = up.boot_files, up.install_offline
@@ -743,6 +882,7 @@ for name, function in {
         "classify": classify,
         "classify_error": classify_error,
         "clean_downloads": clean_downloads,
+        "clean_kernels": lambda when: None,
         "diagnostic": diagnostic,
         "dpkg_busy": busy,
         "dpkg_half_configured": cut_short,
@@ -759,6 +899,7 @@ for name, function in {
         "live_set": live_set,
         "obsolete_plan": lambda coming=(): [],
         "offline_names": offline_names,
+        "only_kernels_without_room": no_room_to_start,
         "pins_file": lambda pending, offline: contextlib.nullcontext([]),
         "remove_obsolete": lambda: None,
         "repair_dpkg": repair,
@@ -766,13 +907,15 @@ for name, function in {
         "still_pending": still_pending,
         "store_owned_names": lambda path=None: set(),
         "swap_left_over": lambda swap=True: False,
+        "what_is_full": what_is_full,
         "whole_raye_sources": lambda pending, offline, cached=False, extra=(): set(offline),
         "_fetch": fetch,
         "_install_live": install_live,
+        "_NO_ROOM": NO_ROOM,
         "_refresh_insider_source": lambda: None}.items():
     if not hasattr(up, name):
         raise SystemExit(f"raye-update: upstream has no {name} any more")
     setattr(up, name, function)
 
 if __name__ == "__main__":
-    sys.exit(up.main(sys.argv))
+    sys.exit(main(sys.argv))
