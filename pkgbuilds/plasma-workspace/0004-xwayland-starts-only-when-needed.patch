@@ -1,0 +1,31 @@
+The global menu connects to X11 when the first X11 window asks for it, not at
+sign-in: that alone started Xwayland, about 30 MB, for people without X11
+programs.
+
+--- a/appmenu/appmenu.cpp
++++ b/appmenu/appmenu.cpp
+@@ -100,12 +100,6 @@ AppMenuModule::AppMenuModule(QObject *parent, const QList<QVariant> &)
+     if (QDBusConnection::sessionBus().interface()->isServiceRegistered(QStringLiteral("org.kde.kappmenuview"))) {
+         setupMenuImporter();
+     }
+-
+-#if HAVE_X11
+-    if (auto interface = qGuiApp->nativeInterface<QNativeInterface::QX11Application>(); !interface || !interface->connection()) {
+-        m_xcbConn = xcb_connect(nullptr, nullptr);
+-    }
+-#endif
+ }
+ 
+ AppMenuModule::~AppMenuModule()
+@@ -123,6 +117,11 @@ void AppMenuModule::slotWindowRegistered(WId id, const QString &serviceName, con
+     auto interface = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+     auto *c = interface ? interface->connection() : nullptr;
+     if (!c) {
++        // Only an X11 window registers here, so X runs by now. Connecting
++        // when the module loads would start Xwayland at every sign-in.
++        if (!m_xcbConn) {
++            m_xcbConn = xcb_connect(nullptr, nullptr);
++        }
+         c = m_xcbConn;
+     }
+ 

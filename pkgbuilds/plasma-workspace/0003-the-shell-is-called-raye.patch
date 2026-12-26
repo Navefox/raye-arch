@@ -1,0 +1,71 @@
+Notifications and file copies of the shell are signed Raye, with its icon.
+
+--- a/shell/main.cpp
++++ b/shell/main.cpp
+@@ -123,7 +123,7 @@ int main(int argc, char *argv[])
+     // This does not make much sense for plasmashell.
+     app.removeLibraryPath(QCoreApplication::applicationDirPath());
+ 
+-    KAboutData aboutData(QStringLiteral("plasmashell"), QString(), QStringLiteral(PROJECT_VERSION), i18n("Plasma Shell"), KAboutLicense::GPL);
++    KAboutData aboutData(QStringLiteral("plasmashell"), QString(), QStringLiteral(PROJECT_VERSION), QStringLiteral("Raye"), KAboutLicense::GPL);
+ 
+     KAboutData::setApplicationData(aboutData);
+     KCrash::initialize();
+--- a/shell/org.kde.plasmashell.desktop.cmake
++++ b/shell/org.kde.plasmashell.desktop.cmake
+@@ -1,53 +1,13 @@
+ [Desktop Entry]
+ Exec=@CMAKE_INSTALL_PREFIX@/bin/plasmashell
+ X-DBUS-StartupType=Unique
+-Name=Plasma
+-Name[ar]=بلازما
+-Name[bg]=Plasma
+-Name[ca]=Plasma
+-Name[ca@valencia]=Plasma
+-Name[cs]=Plasma
+-Name[da]=Plasma
+-Name[de]=Plasma
+-Name[es]=Plasma
+-Name[eu]=Plasma
+-Name[fi]=Plasma
+-Name[fr]=Plasma
+-Name[he]=פלזמה
+-Name[hu]=Plasma
+-Name[ia]=Plasma
+-Name[is]=Plasma
+-Name[it]=Plasma
+-Name[ja]=Plasma
+-Name[ka]=Plasma
+-Name[ko]=Plasma
+-Name[lt]=Plasma
+-Name[lv]=Plasma
+-Name[nl]=Plasma
+-Name[nn]=Plasma
+-Name[pl]=Plazma
+-Name[pt_BR]=Plasma
+-Name[ro]=Plasma
+-Name[ru]=Plasma
+-Name[sk]=Plasma
+-Name[sl]=Plasma
+-Name[sr]=Плазма
+-Name[sr@ijekavian]=Плазма
+-Name[sr@ijekavianlatin]=Plasma
+-Name[sr@latin]=Plasma
+-Name[sv]=Plasma
+-Name[ta]=பிளாஸ்மா
+-Name[tr]=Plasma
+-Name[ug]=Plasma
+-Name[uk]=Плазма
+-Name[zh_CN]=Plasma
+-Name[zh_TW]=Plasma
++Name=Raye
+ Type=Application
+ StartupNotify=false
+ X-DBUS-ServiceName=org.kde.plasmashell
+ OnlyShowIn=KDE;
+ X-KDE-autostart-phase=0
+-Icon=plasma-symbolic
++Icon=raye-eye
+ NoDisplay=true
+ X-systemd-skip=true
+ 

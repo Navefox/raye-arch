@@ -1,0 +1,222 @@
+The session reads Raye's application categories. Plasma sets the name of the
+menu file after every script of the session has run, so only this place can
+choose it. Also the switch for Raye's own tests.
+
+--- a/startkde/CMakeLists.txt
++++ b/startkde/CMakeLists.txt
+@@ -38,6 +38,10 @@ add_subdirectory(plasma-setup-xwayland)
+ add_subdirectory(session-shortcuts)
+ add_subdirectory(session-restore)
+ 
++if(BUILD_TESTING OR RAYE_TESTING)
++    add_subdirectory(raye-autotests)
++endif()
++
+ #FIXME: reconsider, looks fishy
+ if(NOT CMAKE_INSTALL_PREFIX STREQUAL "/usr")
+     set_property(SOURCE startplasma.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+--- /dev/null
++++ b/startkde/raye-autotests/CMakeLists.txt
+@@ -0,0 +1,22 @@
++# Raye's own test of the session's menu prefix, in a directory of its own
++# rather than in an upstream autotests/: the packaging builds with
++# BUILD_TESTING=OFF and empties dh_auto_test, and a Raye patch still has to be
++# checked where it is built.
++#
++# Qt6::Test is asked for here on purpose: with BUILD_TESTING off nothing else
++# in the tree pulls it in.
++find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
++
++# rayemenuprefix.h is header-only, so the test needs none of startplasma's
++# objects -- and must not have them: setupPlasmaEnvironment() writes in the
++# account's configuration directory, loads a look-and-feel package and talks to
++# D-Bus, none of which a build-time test may do. What the call site does is
++# checked by reading the source instead, in desktop/tests/test_menu_prefix.py.
++add_executable(tst_rayemenuprefix tst_rayemenuprefix.cpp)
++target_include_directories(tst_rayemenuprefix PRIVATE ..)
++target_link_libraries(tst_rayemenuprefix PRIVATE Qt6::Test)
++# the name begins with raye: that is what the package build runs
++add_test(NAME rayemenuprefix COMMAND tst_rayemenuprefix)
++set_tests_properties(rayemenuprefix PROPERTIES
++    TIMEOUT 60
++    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+--- /dev/null
++++ b/startkde/raye-autotests/tst_rayemenuprefix.cpp
+@@ -0,0 +1,66 @@
++/*
++    SPDX-FileCopyrightText: 2026 Raye Linux
++
++    SPDX-License-Identifier: GPL-2.0-or-later
++*/
++
++#include "tst_rayemenuprefix.h"
++#include "rayemenuprefix.h"
++
++#include <QTest>
++
++// No window and no D-Bus: the helper is a value and a qputenv.
++QTEST_GUILESS_MAIN(RayeMenuPrefixTest)
++
++void RayeMenuPrefixTest::init()
++{
++    // The cases set a real environment variable, so each one gets the
++    // environment it expects and gives back the one it was handed: a case
++    // that leaked its value into the next would make the order of the cases
++    // part of the result.
++    m_wasSet = qEnvironmentVariableIsSet("XDG_MENU_PREFIX");
++    m_inherited = qgetenv("XDG_MENU_PREFIX");
++    qunsetenv("XDG_MENU_PREFIX");
++}
++
++void RayeMenuPrefixTest::cleanup()
++{
++    if (m_wasSet) {
++        qputenv("XDG_MENU_PREFIX", m_inherited);
++    } else {
++        qunsetenv("XDG_MENU_PREFIX");
++    }
++}
++
++void RayeMenuPrefixTest::namesTheMenuFileRayeInstalls()
++{
++    // The prefix goes straight in front of the file name, so the dash is part
++    // of the value. Without it the session asks for rayeapplications.menu,
++    // which nothing installs, and falls back in silence.
++    QCOMPARE(rayeMenuPrefix() + "applications.menu", QByteArrayLiteral("raye-applications.menu"));
++}
++
++void RayeMenuPrefixTest::putsThePrefixInTheSessionsEnvironment()
++{
++    QVERIFY(!qEnvironmentVariableIsSet("XDG_MENU_PREFIX"));
++    setRayeMenuPrefix();
++    QCOMPARE(qgetenv("XDG_MENU_PREFIX"), rayeMenuPrefix());
++}
++
++void RayeMenuPrefixTest::replacesWhatTheSessionInherited()
++{
++    // 🚨 The property the patch exists for. Everything outside the source --
++    // a session environment script, a profile snippet, the login manager,
++    // systemd's own environment -- has already run by the time
++    // setupPlasmaEnvironment() is reached, and a helper that only filled the
++    // variable in when it was empty would hand the desktop whichever of them
++    // spoke last. It takes the variable, every time.
++    qputenv("XDG_MENU_PREFIX", QByteArrayLiteral("plasma-"));
++    setRayeMenuPrefix();
++    QCOMPARE(qgetenv("XDG_MENU_PREFIX"), rayeMenuPrefix());
++
++    // and not only over Plasma's own value
++    qputenv("XDG_MENU_PREFIX", QByteArrayLiteral("gnome-"));
++    setRayeMenuPrefix();
++    QCOMPARE(qgetenv("XDG_MENU_PREFIX"), rayeMenuPrefix());
++}
+--- /dev/null
++++ b/startkde/raye-autotests/tst_rayemenuprefix.h
+@@ -0,0 +1,27 @@
++/*
++    SPDX-FileCopyrightText: 2026 Raye Linux
++
++    SPDX-License-Identifier: GPL-2.0-or-later
++*/
++
++#pragma once
++
++#include <QByteArray>
++#include <QObject>
++
++class RayeMenuPrefixTest : public QObject
++{
++    Q_OBJECT
++
++private Q_SLOTS:
++    void init();
++    void cleanup();
++
++    void namesTheMenuFileRayeInstalls();
++    void putsThePrefixInTheSessionsEnvironment();
++    void replacesWhatTheSessionInherited();
++
++private:
++    QByteArray m_inherited;
++    bool m_wasSet = false;
++};
+--- /dev/null
++++ b/startkde/rayemenuprefix.h
+@@ -0,0 +1,42 @@
++/*
++    SPDX-FileCopyrightText: 2026 Raye Linux
++
++    SPDX-License-Identifier: LGPL-2.0-or-later
++*/
++
++#pragma once
++
++#include <QByteArray>
++#include <QtEnvironmentVariables>
++
++/**
++ * The prefix of the XDG application menu a Raye session reads.
++ *
++ * The desktop-menu specification puts the prefix straight in front of the
++ * file name, so the trailing '-' is part of the value and not a separator the
++ * reader adds: "raye-" names menus/raye-applications.menu, which is the file
++ * Raye installs. Spelled without the dash it would name rayeapplications.menu,
++ * KSycoca would find nothing and fall back to another menu without a word --
++ * which is the failure this whole patch is about, arrived at from a typo
++ * instead of from an ordering.
++ */
++inline QByteArray rayeMenuPrefix()
++{
++    return QByteArrayLiteral("raye-");
++}
++
++/**
++ * Puts that prefix in the session's environment.
++ *
++ * 🚨 It REPLACES whatever the session inherited, deliberately, because that is
++ * the behaviour of the line it stands in for. Honouring an inherited value
++ * instead would make which categories the desktop shows depend on whatever a
++ * profile snippet, a login manager or a leftover user script happened to
++ * export -- a desktop quietly showing another one's menu, with nothing to say
++ * so. A deterministic prefix is worth more here than an escape hatch nobody
++ * asked for.
++ */
++inline void setRayeMenuPrefix()
++{
++    qputenv("XDG_MENU_PREFIX", rayeMenuPrefix());
++}
+--- a/startkde/startplasma.cpp
++++ b/startkde/startplasma.cpp
+@@ -47,6 +47,7 @@
+ #include "debug.h"
+ #include "klookandfeelmanager.h"
+ #include "lookandfeelsettings.h"
++#include "rayemenuprefix.h"
+ 
+ using namespace std::chrono_literals;
+ using namespace Qt::StringLiterals;
+@@ -416,7 +417,9 @@ void setupPlasmaEnvironment()
+ 
+     qputenv("KDE_APPLICATIONS_AS_SCOPE", "1");
+ 
+-    qputenv("XDG_MENU_PREFIX", "plasma-");
++    // Raye's own application categories. Nothing outside this function can
++    // choose them: it runs after the environment scripts.
++    setRayeMenuPrefix();
+ 
+     // Add kdedefaults dir to allow config defaults overriding from a writable location
+     QByteArray currentConfigDirs = qgetenv("XDG_CONFIG_DIRS");
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -91,6 +91,12 @@ if (BUILD_TESTING)
+     find_package(Qt6 REQUIRED CONFIG COMPONENTS WaylandCompositor)
+ endif()
+ 
++# Raye's own tests, without those of Plasma: include(CTest) turns testing on
++# only together with BUILD_TESTING.
++if(RAYE_TESTING)
++    enable_testing()
++endif()
++
+ find_package(KF6Kirigami ${KF6_MIN_VERSION} CONFIG)
+ set_package_properties(KF6Kirigami PROPERTIES
+     DESCRIPTION "A QtQuick based components set"

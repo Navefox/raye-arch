@@ -1,0 +1,123 @@
+The notification area draws its icons at 16 px and keeps one row on the 48 px
+taskbar: the size of an icon and the thickness of a row are two numbers now.
+
+--- a/applets/systemtray/CMakeLists.txt
++++ b/applets/systemtray/CMakeLists.txt
+@@ -66,6 +66,7 @@ plasma_add_applet(org.kde.plasma.systemtray
+         qml/ItemLoader.qml
+         qml/PlasmoidItem.qml
+         qml/PulseAnimation.qml
++        qml/RayeTrayMetrics.qml
+         qml/SystemTrayState.qml
+         qml/CompactApplet.qml
+         qml/config.qml
+--- a/applets/systemtray/main.xml
++++ b/applets/systemtray/main.xml
+@@ -34,7 +34,7 @@
+       <default>false</default>
+     </entry>
+     <entry name="scaleIconsToFit" type="bool">
+-      <label>Whether to automatically scale System Tray icons to fix the available thickness of the panel. If false, tray icons will be capped at the smallMedium size (22px) and become a two-row/column layout when the panel is thick.</label>
++      <label>Whether to automatically scale System Tray icons to fix the available thickness of the panel. If false, tray icons will be capped at the small size (16px) and become a two-row/column layout when the panel is thick.</label>
+       <default>false</default>
+     </entry>
+     <entry name="iconSpacing" type="int">
+--- /dev/null
++++ b/applets/systemtray/qml/RayeTrayMetrics.qml
+@@ -0,0 +1,64 @@
++/*
++    SPDX-FileCopyrightText: 2026 Raye Linux
++
++    SPDX-License-Identifier: LGPL-2.0-or-later
++*/
++
++import QtQuick
++
++import org.kde.kirigami as Kirigami
++
++/*
++ * The two numbers that decide how the notification area looks when the
++ * panel is not scaling its icons: how big an icon is drawn, and how thick
++ * one row of icons counts as.
++ *
++ * Upstream used ONE number for both -- Kirigami.Units.iconSizes.smallMedium,
++ * 22 -- so the icon was drawn at 22 and the number of rows was the panel's
++ * thickness divided by 22 + smallSpacing. Raye draws tray icons at
++ * iconSizes.small, 16, and that is exactly why the two have to come apart.
++ * Measured against the panel Raye itself ships, 48 px (layout.js of
++ * patches/plasma-desktop/0003), with smallSpacing = 4:
++ *
++ *     floor(48 / (22 + 4)) = 1 row      <- upstream, and what is wanted
++ *     floor(48 / (16 + 4)) = 2 rows     <- what one shared number gives
++ *
++ * So the smaller icon on its own would have split the notification area
++ * into two rows on Raye's own panel, which is the opposite of the look
++ * asked for, and it would have done it quietly. The row count therefore
++ * keeps upstream's divisor, and upstream's intent with it ("Should change
++ * to 2 rows/columns on a 56px panel"): floor(56 / 26) is still 2.
++ *
++ * Neither value is a pixel literal, and that is deliberate.
++ * Kirigami.Units.iconSizes scales with the font and the device pixel ratio
++ * (IconSizes::iconScaleFactor), so a high-density screen is handed 16
++ * logical units, not 16 physical dots. 16 is also a size the icon themes
++ * really ship -- Raye's own status/16 and the breeze it inherits from --
++ * and roundedIconSize(16) is 16, so no tray icon is drawn at a size it
++ * would have to be resampled to.
++ *
++ * This is a file of its own rather than three expressions buried in
++ * main.qml so that the numbers can be measured without a Plasma session:
++ * tests/test_tray_icon_size.py in raye/desktop loads this very file and
++ * reads them back.
++ */
++QtObject {
++    /* The size a tray icon is drawn at, with "Panel icon size: Small". */
++    readonly property int iconSize: Kirigami.Units.iconSizes.small
++
++    /*
++     * How thick one row of icons counts as when working out how many rows
++     * fit in the panel. Deliberately not iconSize -- see above.
++     */
++    readonly property int rowThickness: Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing
++
++    /*
++     * How many rows -- columns, on a vertical panel -- of icons a panel
++     * this thick holds for this many icons. Upstream's own formula, with
++     * the divisor given a name: never more rows than there are icons, and
++     * never fewer than one.
++     */
++    function rowsFor(thickness: int, count: int): int {
++        return Math.max(1, Math.min(count, Math.floor(thickness / rowThickness)));
++    }
++}
+--- a/applets/systemtray/qml/main.qml
++++ b/applets/systemtray/qml/main.qml
+@@ -53,6 +53,10 @@ ContainmentItem {
+         }
+     }
+ 
++    RayeTrayMetrics {
++        id: rayeMetrics
++    }
++
+     KItemModels.KSortFilterProxyModel {
+         id: activeModel
+         filterRoleName: "effectiveStatus"
+@@ -203,14 +207,15 @@ ContainmentItem {
+                 // Tell the grid to populate bottom-to-top when flipped on a vertical panel
+                 verticalLayoutDirection: (root.vertical && root.reverseLayout) ? GridView.BottomToTop : GridView.TopToBottom
+ 
+-                // The icon size to display when not using the auto-scaling setting
+-                readonly property int smallIconSize: Kirigami.Units.iconSizes.smallMedium
++                // The icon size to display when not using the auto-scaling setting.
++                // The row count below must not follow it, see RayeTrayMetrics.qml.
++                readonly property int smallIconSize: rayeMetrics.iconSize
+ 
+                 readonly property bool autoSize: Plasmoid.configuration.scaleIconsToFit
+ 
+                 readonly property int gridThickness: root.vertical ? root.width : root.height
+                 // Should change to 2 rows/columns on a 56px panel (in standard DPI)
+-                readonly property int rowsOrColumns: autoSize ? 1 : Math.max(1, Math.min(count, Math.floor(gridThickness / (smallIconSize + Kirigami.Units.smallSpacing))))
++                readonly property int rowsOrColumns: autoSize ? 1 : rayeMetrics.rowsFor(gridThickness, count)
+ 
+                 // Add margins only if the panel is larger than a small icon (to avoid large gaps between tiny icons)
+                 readonly property int cellSpacing: Kirigami.Units.smallSpacing * Plasmoid.configuration.iconSpacing

@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# The Plasma session and shell with Raye's changes: its application
+# categories, the notification area, the place of the volume display, and
+# less memory in use. Upstream keeps the same patches for Plasma 6.6 in the
+# desktop repository; these are for the version Arch ships. Two of them are
+# not needed here: the layout of new accounts comes with Raye's look
+# (raye-desktop-defaults), and there are no older accounts to move over.
+#
+# The package has the name of Arch's own and a release number just above it,
+# so it stands in for that one and gives way to Arch's next version. Raise
+# pkgver here whenever Arch does.
+
+pkgname=plasma-workspace
+pkgver=6.8.4
+pkgrel=1.1
+pkgdesc="The Plasma session and shell, with Raye's changes"
+arch=('x86_64')
+url="https://kde.org/plasma-desktop/"
+license=('GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND ISC AND MIT AND (GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL) AND (LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL)')
+depends=('accountsservice' 'appstream-qt' 'attica' 'bash' 'dbus' 'fontconfig'
+         'freetype2' 'glibc' 'icu' 'kactivitymanagerd' 'karchive' 'kauth'
+         'kbookmarks' 'kcmutils' 'kcolorscheme' 'kcompletion' 'kconfig'
+         'kconfigwidgets' 'kcoreaddons' 'kcrash' 'kdbusaddons' 'kde-cli-tools'
+         'kdeclarative' 'kded' 'kglobalaccel' 'kguiaddons' 'kholidays' 'ki18n'
+         'kiconthemes' 'kidletime' 'kio' 'kio-extras' 'kio-fuse' 'kirigami'
+         'kirigami-addons' 'kitemmodels' 'kitemviews' 'kjobwidgets'
+         'knewstuff' 'knighttime' 'knotifications' 'kpackage' 'kparts'
+         'kpipewire' 'kquickcharts' 'krunner' 'kscreenlocker' 'kservice'
+         'kstatusnotifieritem' 'ksvg' 'ksystemstats' 'ktexteditor'
+         'ktextwidgets' 'kuserfeedback' 'kwallet' 'kwayland' 'kwidgetsaddons'
+         'kwin' 'kwindowsystem' 'kxmlgui' 'layer-shell-qt' 'libcanberra'
+         'libgcc' 'libglvnd' 'libice' 'libkexiv2' 'libkscreen' 'libksysguard'
+         'libplasma' 'libqalculate' 'libsm' 'libstdc++' 'libx11' 'libxau'
+         'libxcb' 'libxcrypt' 'libxext' 'libxft' 'libxi' 'libxkbcommon'
+         'libxrender' 'libxtst' 'milou' 'ocean-sound-theme'
+         'plasma-activities' 'plasma-activities-stats' 'plasma-integration'
+         'polkit-qt6' 'prison' 'qt6-5compat' 'qt6-base' 'qt6-declarative'
+         'qt6-location' 'qt6-positioning' 'qt6-svg' 'qt6-tools' 'solid'
+         'sonnet' 'syntax-highlighting' 'systemd-libs' 'union' 'wayland'
+         'xcb-util' 'xcb-util-cursor' 'xcb-util-image' 'xcb-util-wm'
+         'xorg-xmessage' 'xorg-xrdb' 'xorg-xwayland' 'zlib')
+makedepends=('baloo' 'cmake' 'extra-cmake-modules' 'kdoctools' 'networkmanager-qt' 'ninja'
+             'plasma-wayland-protocols' 'qcoro' 'qt6-shadertools')
+optdepends=('baloo: files in the search'
+            'iso-codes: names of countries in the clock'
+            'networkmanager-qt: the time zone from where the network is'
+            'xdg-desktop-portal-gtk: fonts and colours in GTK apps from Flathub')
+source=("https://download.kde.org/stable/plasma/$pkgver/$pkgname-$pkgver.tar.xz"{,.sig}
+        '0001-the-session-reads-raye-s-application-menu.patch'
+        '0002-tray-icons-at-16-px.patch'
+        '0003-the-shell-is-called-raye.patch'
+        '0004-xwayland-starts-only-when-needed.patch'
+        '0005-the-shell-gives-freed-memory-back.patch'
+        '0006-displays-sit-against-the-panel.patch')
+sha256sums=('3e2038802b7317ffdd11d43282e92447dd8586bb564561b95e3273879d27f918'
+            'SKIP'
+            'b5ee8556204d27a0a1ec654e028735a6afe1208dc83827ef608c895ea2c55477'
+            '5485ae039f3b36e4c9cbe7bf8a23c309b34695e22982bfdfd6c80a40524bccd4'
+            '14b16dcd899c70ff807b74874bcae8d98beeb9af4233da32b62ba25cfab50cf2'
+            'e4580a5d859890277011cb8c6a7e50600c5ecd3f3995957467f70fe50625fcd8'
+            '283400eb17ea0bad24b239ea4d15bb399aad82c977aa1f633d620ee627c4faf3'
+            '47de7f74a5a16bdc60469bc4a7a287db990c82a90cd85da0b3701f2af0b9702f')
+# Bhushan Shah, who signs the releases, from KDE's list of release keys.
+validpgpkeys=('58743C0A93487794BC44ECE873C3D7758E7A544A')
+
+prepare() {
+  local _patch
+  for _patch in "$srcdir"/0*.patch; do
+    patch -d "$pkgname-$pkgver" -Np1 -i "$_patch"
+  done
+}
+
+build() {
+  # Plasma's own tests stay off, one of them never ends without a session.
+  cmake -S "$pkgname-$pkgver" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DKDE_INSTALL_LIBEXECDIR=lib \
+    -DBUILD_TESTING=OFF \
+    -DRAYE_TESTING=ON
+  cmake --build build
+}
+
+check() {
+  ctest --test-dir build -R '^raye' --output-on-failure --no-tests=error
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" \
+    "$pkgname-$pkgver"/LICENSES/{BSD-2-Clause,BSD-3-Clause,ISC,MIT,LicenseRef-KDE-Accepted-GPL,LicenseRef-KDE-Accepted-LGPL}.txt
+
+  # Nothing may be left in the folder Arch does not use.
+  [[ ! -e $pkgdir/usr/libexec ]]
+}
