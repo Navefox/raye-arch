@@ -53,6 +53,7 @@ mounts() { # root
   mount -t tmpfs -o mode=1777 shm "$1/dev/shm"
   mount -t devpts -o newinstance,ptmxmode=0666 devpts "$1/dev/pts"
   ln -s pts/ptmx "$1/dev/ptmx"
+  mount -t tmpfs -o mode=1777,size=16g tmp "$1/tmp"
 }
 
 make_base() {
@@ -96,7 +97,7 @@ PACKAGER="${PACKAGER:-Raye Arch <https://github.com/Raye-Linux/raye-arch>}"
 MAKEFLAGS="-j$(nproc)"
 CONF
   chroot "$new" useradd --uid 1000 --create-home builder
-  umount -l "$new/proc" "$new/sys" "$new/dev"
+  umount -l "$new/proc" "$new/sys" "$new/dev" "$new/tmp"
   rm -rf "$base"
   mv "$new" "$base"
 }
@@ -104,11 +105,15 @@ CONF
 make_package() { # name
   local name=$1 dir=$RAYE_WORK/$1 root deps
   rm -rf "$dir"
-  mkdir -p "$dir"/{upper,overlay,root} "$RAYE_BUILD"/{cache,sources,packages}
+  mkdir -p "$dir"/{upper,overlay,root,build} "$RAYE_BUILD"/{cache,sources,packages}
   root=$dir/root
   mount -t overlay overlay -o "userxattr,lowerdir=$base,upperdir=$dir/upper,workdir=$dir/overlay" "$root"
   mounts "$root"
-  mkdir -p "$root"/{packages,sources,build/{out,work,recipe}}
+  mkdir -p "$root"/{packages,sources,build}
+  # Not in the overlay: there, files and folders can seem to be on different
+  # disks, which programs that move files notice.
+  mount --bind "$dir/build" "$root/build"
+  mkdir -p "$root"/build/{out,work,recipe}
   mount --bind "$RAYE_BUILD/packages" "$root/packages"
   mount --bind "$RAYE_BUILD/sources" "$root/sources"
   mount --bind "$RAYE_BUILD/cache" "$root/var/cache/pacman/pkg"
@@ -187,23 +192,25 @@ built() { # package folder: true when all its packages are there in this version
   done < <(sed -n 's/^pkgname = //p' "$repo/pkgbuilds/$1/.SRCINFO")
 }
 
-declare -A seen=()
+declare -A seen=() asked=()
 queue=()
-plan() { # package folder, first-hand request or not
+plan() { # package folder
   [[ -z ${seen[$1]:-} ]] || return 0
   seen[$1]=1
   local d
-  for d in ${needs[$1]:-}; do plan "$d" ""; done
-  if [[ -n $force && -n $2 ]] || ! built "$1"; then queue+=("$1"); fi
+  for d in ${needs[$1]:-}; do plan "$d"; done
+  if [[ -n $force && -n ${asked[$1]:-} ]] || ! built "$1"; then queue+=("$1"); fi
 }
 if (( $# )); then
   for p in "$@"; do
     [[ -n ${version[$p]:-} ]] || { echo "no recipe called $p" >&2; exit 1; }
-    plan "$p" asked
   done
 else
-  for p in $(printf '%s\n' "${!version[@]}" | sort); do plan "$p" asked; done
+  mapfile -t < <(printf '%s\n' "${!version[@]}" | sort)
+  set -- "${MAPFILE[@]}"
 fi
+for p in "$@"; do asked[$p]=1; done
+for p in "$@"; do plan "$p"; done
 (( ${#queue[@]} )) || { say "nothing to build"; exit 0; }
 say "to build: ${queue[*]}"
 
