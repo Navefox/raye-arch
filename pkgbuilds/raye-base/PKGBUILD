@@ -13,7 +13,7 @@
 
 pkgname=raye-base
 pkgver=1.0.47.r284.g39fb37e
-pkgrel=1
+pkgrel=2
 pkgdesc="Raye system behaviour: restore points, firewall, notices, printing and defaults"
 arch=('any')
 url="https://github.com/Raye-Linux/iso"
@@ -46,12 +46,12 @@ source=("raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=$_commit"
         'test_raye_boot_menu.py')
 sha256sums=('SKIP'
             '1631e9cf6e4c7436b233b20631328219a96f7f9858b5f34d5ffddf01b7e91206'
-            '561ae62e3b77f383d0391d44c45b647e89897dfc88feb551f12042ac3c148ab0'
+            '072108cd291417d044d536485f16e4353b1198f040db0d71878b9693d303cb93'
             'da63b9dd7233118c25d15d0f66cd978346877c3eeb7aedb5b0dc5be2b39d85fd'
-            '4c0fad66609d6687c5fbf2bf982c3c8008895d9a782fd361324a50cf1c3f7556'
+            'd88a532c0a15159a29cc677f4098d5eacacb7d06e32e066b0053a2dff59c6eb1'
             'ca75171abe699a8ab9feef22d3251e5a596ddabe11c3013b5ee55ec43af0fcf1'
             '08f896f0c7bc403d81bd66d31089999130cb10fab77878b7db08af46d0f898b8'
-            'a008d8f14db56cc178d1c99c8374a7d155f4aabf2feec26fe9ce91e30dcbfa3c')
+            '48bdb7da7c550d8731b4027c59b60504f36ac210294a8d140125459836cebcad')
 
 pkgver() {
   cd raye-iso

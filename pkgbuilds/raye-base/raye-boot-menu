@@ -2,37 +2,77 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Keeps the boot menu in step with what is installed. pacman runs it after a
-# kernel, GRUB or a part of the menu changed (95-raye-boot-menu.hook).
+# kernel, GRUB or a part of the menu changed (95-raye-boot-menu.hook), and Raye
+# Setup when it installs, with the arguments of grub-mkconfig.
 #
 # The menu a newer GRUB writes can be one that the loader on the EFI partition,
 # put there by an older GRUB, does not understand. So that loader goes first,
 # and when it can't be renewed the old menu stays with the old loader.
+#
+# grub-install empties the folder with GRUB's modules and then fills it again,
+# and it writes over the loader. A PC that goes off meanwhile would not start
+# any more. So Raye's loader has the modules it needs inside, and a new one is
+# made beside the old one, which it replaces in a single step.
+#
+# grub-install also waits for the disk after every single module, minutes on a
+# hard disk with all 300 of them. The menu needs none but those inside, so the
+# others are copied afterwards, at once.
 set -u
 root=${RAYE_ROOT:-}
 menu=$root/boot/grub/grub.cfg
 modules=$root/usr/lib/grub/x86_64-efi
-used=$root/boot/grub/x86_64-efi
 esp=$root/boot/efi
 own=$esp/EFI/Raye/grubx64.efi
 # where firmware looks when it forgot its entries
 fallback=$esp/EFI/BOOT/BOOTX64.EFI
+stage=$esp/raye-new
+# which GRUB the loader is from, and what it has inside
+stamp=$root/boot/grub/raye-loader
+
+# what the menu uses, and what helps on GRUB's command line
+wanted="all_video bli boot btrfs cat chain configfile echo efi_gop efifwsetup ext2 fat font
+    gettext gfxmenu gfxterm gfxterm_background gzio halt keystatus linux loadenv ls lvm minicmd
+    normal ntfs part_gpt part_msdos png probe reboot regexp search search_fs_file search_fs_uuid
+    search_label sleep test true"
 
 # not on the image, and not where another boot loader is in charge
-[ -e "$menu" ] || exit 0
+[ $# -gt 0 ] || [ -e "$menu" ] || exit 0
 
-if [ -e "$own" ] && ! cmp -s "$modules/normal.mod" "$used/normal.mod"; then
-    ours=
-    cmp -s "$own" "$fallback" && ours=yes
-    # the firmware's own entry already points at this file
-    if ! grub-install --target=x86_64-efi --efi-directory="$esp" --bootloader-id=Raye --no-nvram; then
-        echo "raye-boot-menu: the boot loader could not be renewed, the menu stays as it is" >&2
-        exit 1
-    fi
-    if [ -n "$ours" ]; then
-        cp -- "$own" "$fallback.new" && mv -f -- "$fallback.new" "$fallback" || {
-            rm -f -- "$fallback.new"
-            echo "raye-boot-menu: $fallback is still the older one" >&2
-        }
+renew_loader() {
+    rm -rf -- "$stage"
+    mkdir -p -- "$stage" || return 1
+    # the firmware's own entry already points at the file that is replaced
+    grub-install --target=x86_64-efi --efi-directory="$stage" --bootloader-id=Raye --no-nvram \
+        --modules="$inside" --install-modules="$inside" && [ -s "$stage/EFI/Raye/grubx64.efi" ] &&
+        sync -f "$esp" && mv -f -- "$stage/EFI/Raye/grubx64.efi" "$own" && sync -f "$esp"
+}
+
+if [ -e "$own" ] && [ -e "$modules/normal.mod" ]; then
+    inside=
+    for name in $wanted; do
+        [ -e "$modules/$name.mod" ] && inside="$inside${inside:+ }$name"
+    done
+    now="$(sha256sum < "$modules/normal.mod" | cut -d ' ' -f 1) $inside"
+    if [ "$(cat "$stamp" 2>/dev/null)" != "$now" ]; then
+        ours=
+        cmp -s "$own" "$fallback" && ours=yes
+        if ! renew_loader; then
+            rm -rf -- "$stage"
+            echo "raye-boot-menu: the boot loader could not be renewed, the menu stays as it is" >&2
+            exit 1
+        fi
+        rm -rf -- "$stage"
+        if [ -n "$ours" ]; then
+            cp -- "$own" "$fallback.new" && sync -f "$esp" && mv -f -- "$fallback.new" "$fallback" || {
+                rm -f -- "$fallback.new"
+                echo "raye-boot-menu: $fallback is still the older one" >&2
+            }
+        fi
+        if cp -- "$modules"/*.mod "$root/boot/grub/x86_64-efi/" && sync -f "$root/boot/grub"; then
+            printf '%s\n' "$now" > "$stamp"
+        else
+            echo "raye-boot-menu: modules the menu doesn't use are missing in /boot/grub" >&2
+        fi
     fi
 fi
-exec update-grub
+exec update-grub "$@"
