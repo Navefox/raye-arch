@@ -23,7 +23,8 @@ menu=$root/boot/grub/grub.cfg
 modules=$root/usr/lib/grub/x86_64-efi
 esp=$root/boot/efi
 own=$esp/EFI/Raye/grubx64.efi
-# where firmware looks when it forgot its entries
+# where firmware looks when it forgot its entries, after an update of its own
+# for one, and when the disk is in another PC
 fallback=$esp/EFI/BOOT/BOOTX64.EFI
 stage=$esp/raye-new
 # which GRUB the loader is from, and what it has inside
@@ -47,14 +48,21 @@ renew_loader() {
         sync -f "$esp" && mv -f -- "$stage/EFI/Raye/grubx64.efi" "$own" && sync -f "$esp"
 }
 
+put_fallback() {
+    mkdir -p -- "${fallback%/*}" && cp -- "$own" "$fallback.new" && sync -f "$esp" &&
+        mv -f -- "$fallback.new" "$fallback" && return
+    rm -f -- "$fallback.new"
+    echo "raye-boot-menu: $fallback could not be written" >&2
+}
+
 if [ -e "$own" ] && [ -e "$modules/normal.mod" ]; then
+    ours=
     inside=
     for name in $wanted; do
         [ -e "$modules/$name.mod" ] && inside="$inside${inside:+ }$name"
     done
     now="$(sha256sum < "$modules/normal.mod" | cut -d ' ' -f 1) $inside"
     if [ "$(cat "$stamp" 2>/dev/null)" != "$now" ]; then
-        ours=
         cmp -s "$own" "$fallback" && ours=yes
         if ! renew_loader; then
             rm -rf -- "$stage"
@@ -62,17 +70,13 @@ if [ -e "$own" ] && [ -e "$modules/normal.mod" ]; then
             exit 1
         fi
         rm -rf -- "$stage"
-        if [ -n "$ours" ]; then
-            cp -- "$own" "$fallback.new" && sync -f "$esp" && mv -f -- "$fallback.new" "$fallback" || {
-                rm -f -- "$fallback.new"
-                echo "raye-boot-menu: $fallback is still the older one" >&2
-            }
-        fi
         if cp -- "$modules"/*.mod "$root/boot/grub/x86_64-efi/" && sync -f "$root/boot/grub"; then
             printf '%s\n' "$now" > "$stamp"
         else
             echo "raye-boot-menu: modules the menu doesn't use are missing in /boot/grub" >&2
         fi
     fi
+    # the one of another system stays
+    if [ -n "$ours" ] || [ ! -e "$fallback" ]; then put_fallback; fi
 fi
 exec update-grub "$@"

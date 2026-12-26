@@ -108,6 +108,17 @@ def test_the_fallback_of_another_system_stays(world):
     assert world.read(FALLBACK) == "Windows"
 
 
+def test_without_a_fallback_ours_goes_there(world):
+    (world.root / FALLBACK).unlink()
+    (world.root / FALLBACK).parent.rmdir()
+    assert world.run() == (0, ["grub-install", "update-grub"])
+    assert world.read(FALLBACK) == "new loader"
+    # also on a system that was installed before this
+    (world.root / FALLBACK).unlink()
+    assert world.run() == (0, ["update-grub"])
+    assert world.read(FALLBACK) == "new loader"
+
+
 @pytest.mark.parametrize("body", ["exit 1", INSTALL + "exit 1", "exit 0"])
 def test_a_loader_that_cannot_be_renewed_keeps_its_menu(world, body):
     world.program("grub-install", body)
