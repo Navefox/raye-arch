@@ -1,7 +1,7 @@
 pkgbase = raye-installer
-	pkgdesc = Raye Setup: install Raye Linux from the live system
+	pkgdesc = Raye Setup: install Raye Arch from the live system
 	pkgver = 3.0.2.r85.g787841d
-	pkgrel = 2
+	pkgrel = 6
 	url = https://github.com/Raye-Linux/installer
 	arch = any
 	license = GPL-3.0-or-later AND CC-BY-SA-4.0
@@ -71,7 +71,7 @@ pkgbase = raye-installer
 	sha256sums = 96fa4ee18056fc71550ec75d1444104c15814f1f94ebad04a7b13a4d7e761871
 	sha256sums = 81507beef0b35517ee2d5cdc8cdccfe2006a1bdcbfafa48ced7ff4f0cf35c6c1
 	sha256sums = e4d6f043660313d5a7c8932f79c743705642a02e662ce46224a66bb7822435dc
-	sha256sums = ca915edc73eeac1c1afed5956e53fba40f86c4e3ecebbea95c87a7ffc575014c
+	sha256sums = 48eee56abca68a7c7decf21ab735b88040077edbfed920f84c922ba0390defbb
 	sha256sums = bb2bb6c14457a620ea82807994ea24155deb2d59ed1be49ccf499871e3c6b25a
 	sha256sums = 062c4d1dd6f455001991644619b0f34e5a00e7f8d14b1b87aa3f0f02c2fdc81a
 	sha256sums = 0ea01e956bf9b11eeb2042b093f41a4e4811d8e52e97b229d60d4ea0cfa87bfb
@@ -87,6 +87,6 @@ pkgbase = raye-installer
 	sha256sums = 4d4e16b1c58a4c1a87a2e58ed8a9e2e4ee8db602517cb4d0d84990be733fd33b
 	sha256sums = 039d0d62ee7b1c3d9fc7c9fa09d3c2391a02a7f625ef733b9a0c3f300dd88a4b
 	sha256sums = 4c5e51de7264f6940eafa304909917940c1cc94023d965357338a4290a2cb7d0
-	sha256sums = 27cb1910df2dddf37b6ddee830d750cd3f92da6dc1b433e64072d269a2e4840b
+	sha256sums = c0771f734fff2ad7cc51c3965819e9e8bb6b29cdaef220d4ffed975c5e6e8aaf
 
 pkgname = raye-installer

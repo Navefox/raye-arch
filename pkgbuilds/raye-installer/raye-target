@@ -7,7 +7,8 @@
 #   raye-target prepare <folder>   right after the copy: is it whole, and out
 #                                  with what belongs to the live system
 #   raye-target finish <folder>    before the start-up image is made: the
-#                                  installer leaves, GRUB's settings are done
+#                                  installer leaves, GRUB's settings are done,
+#                                  a graphics card gets its driver
 #
 # A step the new system does not start without stops the install. The others
 # only leave a line in the log.
@@ -126,14 +127,37 @@ set_up_pacman() {
   return 0
 }
 
-# systemd turns these on at the first start of a system without an identity.
-# The new one has its own by then, so nothing would keep its clock right.
+# systemd does this by itself at the first start of a system without an
+# identity. The new one has its own by then, so the list of raye-base is gone
+# through here: the network, Bluetooth, the clock and others.
 turn_on_services() {
-  inside systemctl enable systemd-timesyncd.service || say "the clock will not be set from the network"
+  local word unit list=$root/usr/lib/systemd/system-preset/50-raye.preset
+  [[ -r $list ]] || { say "no list of services, only the clock is set from the network"
+    inside systemctl enable systemd-timesyncd.service; return 0; }
+  while read -r word unit; do
+    [[ $word == enable && -e $root/usr/lib/systemd/system/$unit ]] || continue
+    inside systemctl enable "$unit" < /dev/null || say "$unit could not be turned on"
+  done < "$list"
+}
+
+# The stick carries NVIDIA's driver and the one for some Wi-Fi cards, so that a
+# PC with such a card has it from its first start on, without a network. The
+# programs, both in raye-base, know which cards they are for. Every other PC
+# only loses the files.
+add_drivers() {
+  local files=usr/share/raye/stick
+  [[ -d $root/$files ]] || return 0
+  inside /usr/lib/raye/raye-drivers --files "/$files/graphics" ||
+    say "the graphics driver could not be added, the new system tries again by itself"
+  inside /usr/lib/raye/raye-hw-drivers --files "/$files/wifi" ||
+    say "the Wi-Fi driver could not be added, the new system tries again by itself"
+  rm -rf -- "${root:?}/$files"
 }
 
 installer_leaves() {
   local name gone=()
+  # mkarchiso marks the image it makes, but this is an installed system
+  sed -i '/^IMAGE_\(ID\|VERSION\)=/d' "$root/etc/os-release" 2>/dev/null
   # installed for the installer's sake, but the system starts with them: they
   # must not look like leftovers to someone who cleans up
   for name in grub os-prober efibootmgr btrfs-progs dosfstools e2fsprogs; do
@@ -225,6 +249,7 @@ case $step in
   finish)
     check_keymap
     complete_grub
+    add_drivers
     installer_leaves
     ;;
   *) fail "usage: raye-target prepare|finish <folder>" ;;

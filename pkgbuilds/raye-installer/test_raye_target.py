@@ -249,6 +249,18 @@ def test_the_clock_is_kept_right(world):
     assert "systemctl enable systemd-timesyncd.service" in world.asked()
 
 
+def test_the_services_of_raye_base_are_turned_on(world):
+    units = "usr/lib/systemd/system"
+    for name in ("NetworkManager", "bluetooth", "systemd-networkd"):
+        write(world.root / units / f"{name}.service")
+    write(world.root / "usr/lib/systemd/system-preset/50-raye.preset",
+          "# a remark\n\nenable NetworkManager.service\nenable smartd.service\n"
+          "enable bluetooth.service\ndisable systemd-networkd*\n")
+    assert world.run("prepare").returncode == 0
+    assert [line for line in world.asked() if line.startswith("systemctl")] == [
+        "systemctl enable NetworkManager.service", "systemctl enable bluetooth.service"]
+
+
 def test_the_installer_leaves_and_the_boot_loader_stays(world):
     for name in ("raye-installer", "calamares", "mkinitcpio-archiso", "grub", "efibootmgr"):
         write(world.has / name)
@@ -257,6 +269,28 @@ def test_the_installer_leaves_and_the_boot_loader_stays(world):
     assert "pacman -R --noconfirm raye-installer calamares mkinitcpio-archiso" in asked
     assert "pacman -D --asexplicit grub" in asked
     assert "pacman -D --asexplicit os-prober" not in asked, "it is not installed"
+
+
+def test_the_drivers_come_from_the_stick(world):
+    files = world.root / "usr/share/raye/stick"
+    write(files / "graphics/raye-nvidia-1-1-any.pkg.tar.zst")
+    write(files / "wifi/linux-raye-broadcom-wl-1-1-x86_64.pkg.tar.zst")
+    assert world.run("finish").returncode == 0
+    calls = world.calls.read_text().splitlines()
+    assert "/usr/lib/raye/raye-drivers --files /usr/share/raye/stick/graphics" in calls
+    assert "/usr/lib/raye/raye-hw-drivers --files /usr/share/raye/stick/wifi" in calls
+    assert not files.exists()
+
+
+def test_a_stick_without_drivers(world):
+    assert world.run("finish").returncode == 0
+    assert "drivers" not in world.calls.read_text()
+
+
+def test_the_marks_of_the_image_are_gone(world):
+    write(world.root / "etc/os-release", 'NAME="Raye Arch"\nIMAGE_ID=raye-arch\nIMAGE_VERSION=2026.12.26\n')
+    assert world.run("finish").returncode == 0
+    assert world.read("etc/os-release") == 'NAME="Raye Arch"\n'
 
 
 @pytest.mark.parametrize("name,want", [("us", "us"), ("nowhere", "us"), ("", "")])
