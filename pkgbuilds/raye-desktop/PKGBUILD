@@ -11,7 +11,7 @@
 pkgbase=raye-desktop
 pkgname=('raye-system' 'raye-desktop' 'raye-gaming')
 pkgver=3.0
-pkgrel=1
+pkgrel=2
 arch=('any')
 url="https://github.com/Raye-Linux/raye-arch"
 license=('GPL-3.0-or-later')
@@ -40,6 +40,9 @@ package_raye-system() {
 package_raye-desktop() {
   pkgdesc="The Raye desktop with its everyday apps"
   depends=(
+    # Where several packages would do, pacman takes the one it has met by then,
+    # or its own first choice. So Raye's choices are named before the rest.
+    'mkinitcpio' 'pipewire-jack' 'noto-fonts' 'qt6-multimedia-ffmpeg'
     # Raye's own part.
     'raye-system' 'raye-gaming' 'raye-theme' 'raye-style' 'raye-shell' 'raye-icon-theme'
     'raye-cursor-theme' 'raye-sound-theme' 'raye-sddm-theme' 'raye-desktop-defaults'
@@ -57,7 +60,7 @@ package_raye-desktop() {
     'kio-extras' 'kio-admin' 'kio-fuse' 'cifs-utils' 'smbclient' 'ffmpegthumbs'
     'kdegraphics-thumbnailers' 'kimageformats' 'qt6-imageformats'
     # Sound and video.
-    'pipewire' 'pipewire-audio' 'pipewire-alsa' 'pipewire-pulse' 'pipewire-jack' 'wireplumber'
+    'pipewire' 'pipewire-audio' 'pipewire-alsa' 'pipewire-pulse' 'wireplumber'
     'rtkit' 'gst-plugin-pipewire' 'gst-plugins-base' 'gst-plugins-good' 'gst-libav' 'alsa-utils'
     'fluidsynth' 'soundfont-fluid' 'ffmpeg'
     # Graphics and sensors.
@@ -67,7 +70,7 @@ package_raye-desktop() {
     'cups' 'cups-filters' 'print-manager' 'gutenprint' 'hplip' 'foomatic-db' 'foomatic-db-engine'
     'foomatic-db-ppds' 'foomatic-db-gutenprint-ppds' 'ipp-usb' 'sane' 'sane-airscan'
     # Fonts.
-    'inter-font' 'noto-fonts' 'noto-fonts-emoji' 'noto-fonts-cjk' 'ttf-liberation' 'ttf-dejavu'
+    'inter-font' 'noto-fonts-emoji' 'noto-fonts-cjk' 'ttf-liberation' 'ttf-dejavu'
     'ttf-cascadia-code'
     # Everyday apps.
     'firefox' 'konsole' 'kate' 'gwenview' 'okular' 'kcalc' 'spectacle' 'haruna' 'elisa'
