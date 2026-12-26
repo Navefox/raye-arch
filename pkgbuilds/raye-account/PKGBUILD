@@ -96,7 +96,7 @@ package_raye-account() {
 
   # Nothing may be left in the folder Arch does not use.
   [[ ! -e $pkgdir/usr/libexec ]]
-  ! grep -rq '/usr/libexec' "$pkgdir"
+  if grep -rIn '/usr/libexec' "$pkgdir"; then return 1; fi
 }
 
 package_raye-account-qml() {

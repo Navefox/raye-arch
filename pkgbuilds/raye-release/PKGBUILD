@@ -25,7 +25,7 @@ sha256sums=('337cded56ff25347646f00ce192f02f1dc999c0dbb39aa16db4a4cd1b50ef3b6'
 
 check() {
   # Every line is KEY=value, and the logo it names is the one raye-theme ships.
-  ! grep -Evq '^[A-Z_]+=.+$' os-release
+  if grep -Ev '^[A-Z_]+=.+$' os-release; then return 1; fi
   grep -qx 'LOGO=raye-eye' os-release
 
   # Both files say the same name.
