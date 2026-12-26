@@ -1,7 +1,7 @@
 pkgbase = raye-settings
 	pkgdesc = Raye Settings: the settings app of the Raye desktop
 	pkgver = 2.0.r188.g54a270c
-	pkgrel = 3
+	pkgrel = 4
 	url = https://github.com/Raye-Linux/settings
 	install = raye-settings.install
 	arch = x86_64
@@ -37,11 +37,15 @@ pkgbase = raye-settings
 	source = arch.patch
 	source = raye-settings-commands
 	source = raye-settings-commands.hook
+	source = raye-go-back-finish.service
 	source = test-commands.sh
+	source = test-go-back.sh
 	sha256sums = SKIP
-	sha256sums = 7815ff014e3719cc6c406e083d61aea5f6d1aadbf6a7a8e0483709c11ca4139d
+	sha256sums = 81ff79017809026d1327a0f88d6fbae23015ded4fd809ecfb75be108919cec73
 	sha256sums = b7f138d4f41d8f70359effb97c914df91deb78c3be400726f739f85d59d10775
 	sha256sums = cb8f0d0fbc07f476493dc671bd51c7667ce2532977ae952b8cbc655ab96d3ad9
+	sha256sums = 3d90d426a741d75ed07558391cbe5699571b3aa9d361636be5312a4f32431020
 	sha256sums = 7df09c6cb45d88822c66535ff7c213423344e4ae4cd34a9c53ac5ad4eaee2592
+	sha256sums = 89605f1c9d3af3a5c246ce1c9c2bf44f6c5ed0a704ea864fdab0d0e48239ffb9
 
 pkgname = raye-settings

@@ -3,7 +3,7 @@
 
 pkgname=raye-settings
 pkgver=2.0.r188.g54a270c
-pkgrel=3
+pkgrel=4
 pkgdesc="Raye Settings: the settings app of the Raye desktop"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/settings"
@@ -20,12 +20,16 @@ source=("$pkgname::git+https://github.com/Raye-Linux/settings.git#commit=$_commi
         'arch.patch'
         'raye-settings-commands'
         'raye-settings-commands.hook'
-        'test-commands.sh')
+        'raye-go-back-finish.service'
+        'test-commands.sh'
+        'test-go-back.sh')
 sha256sums=('SKIP'
-            '7815ff014e3719cc6c406e083d61aea5f6d1aadbf6a7a8e0483709c11ca4139d'
+            '81ff79017809026d1327a0f88d6fbae23015ded4fd809ecfb75be108919cec73'
             'b7f138d4f41d8f70359effb97c914df91deb78c3be400726f739f85d59d10775'
             'cb8f0d0fbc07f476493dc671bd51c7667ce2532977ae952b8cbc655ab96d3ad9'
-            '7df09c6cb45d88822c66535ff7c213423344e4ae4cd34a9c53ac5ad4eaee2592')
+            '3d90d426a741d75ed07558391cbe5699571b3aa9d361636be5312a4f32431020'
+            '7df09c6cb45d88822c66535ff7c213423344e4ae4cd34a9c53ac5ad4eaee2592'
+            '89605f1c9d3af3a5c246ce1c9c2bf44f6c5ed0a704ea864fdab0d0e48239ffb9')
 
 pkgver() {
   cd "$pkgname"
@@ -33,8 +37,9 @@ pkgver() {
 }
 
 prepare() {
-  # Going back to a restore point brings that day's kernel back as well, and
-  # points pacman made have their plain name in the list.
+  # Going back to a restore point brings that day's kernel back as well and
+  # can lose its power at any moment. Points pacman made have their plain name
+  # in the list.
   patch -d "$pkgname" -p1 -i "$srcdir/arch.patch"
 
   # Upstream keeps its helper programs in /usr/libexec, which Arch does not
@@ -57,7 +62,9 @@ build() {
 
 check() {
   bash test-commands.sh ./raye-settings-commands "$pkgname/data"
+  bash test-go-back.sh "$pkgname/data/libexec/snapshot-restore"
 }
+
 
 package() {
   DESTDIR="$pkgdir" cmake --install build
@@ -69,6 +76,11 @@ package() {
   install -Dm755 -t "$pkgdir/usr/lib/raye" raye-settings-commands
   install -Dm644 raye-settings-commands.hook \
     "$pkgdir/usr/share/libalpm/hooks/50-raye-settings-commands.hook"
+
+  # The start after a power cut in the middle of going back finishes it.
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" raye-go-back-finish.service
+  install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../raye-go-back-finish.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/"
 
   # Nothing may be left in the folder Arch does not use.
   [[ ! -e $pkgdir/usr/libexec && ! -e $pkgdir/usr/lib/libexec ]]

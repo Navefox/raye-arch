@@ -1,6 +1,132 @@
 --- a/data/libexec/snapshot-restore
 +++ b/data/libexec/snapshot-restore
-@@ -132,6 +132,9 @@
+@@ -6,6 +6,9 @@
+ #   snapshot-restore list          the snapshots, as snapper prints them (JSON)
+ #   snapshot-restore go-back <n>   make snapshot <n> the system at the next start
+ #   snapshot-restore create <name> a restore point now, kept like the update ones
++#   snapshot-restore finish        after a go back the power cut short: put
++#                                  everything in its place ("restart" when the
++#                                  computer has to start once more)
+ #
+ # Raye's system is the btrfs subvolume @, named in /etc/fstab and on the
+ # kernel line. snapper's own rollback changes the default subvolume,
+@@ -80,6 +83,9 @@
+     say "done $made"
+     exit 0
+     ;;
++finish)
++    [ $# -eq 1 ] || { echo "usage: snapshot-restore finish" >&2; exit 2; }
++    ;;
+ go-back)
+     number=${2:-}
+     case $number in
+@@ -89,7 +95,7 @@
+     [ $# -eq 2 ] || { echo "usage: snapshot-restore go-back <number>" >&2; exit 2; }
+     ;;
+ *)
+-    echo "usage: snapshot-restore --check | list | create <name> | go-back <number>" >&2
++    echo "usage: snapshot-restore --check | list | create <name> | go-back <number> | finish" >&2
+     exit 2
+     ;;
+ esac
+@@ -111,10 +117,95 @@
+ trap finish EXIT
+ 
+ system=$top/$sub
++new=$top/$sub.raye-new
++boot=${root:-}/boot
++
++# The subvolumes inside $top/<name>, by their path in it. One inside another
++# goes where that one goes, so only the outer ones are listed.
++inner_subvolumes() { # <name>
++    btrfs subvolume list -o "$top/$1" 2>/dev/null |
++        sed -n 's/^ID [0-9]* gen [0-9]* top level [0-9]* path //p' | sort |
++        awk -v prefix="$1/" '
++            index($0, prefix) != 1 { next }
++            { inner = substr($0, length(prefix) + 1) }
++            inner == "" { next }
++            { for (i = 1; i <= n; i++) if (index(inner "/", kept[i] "/") == 1) next }
++            { kept[++n] = inner; print inner }'
++}
++
++# When the power goes while the restore points are on their way to the new
++# system, they are still in the copy it was made from: back to today's.
++bring_back() {
++    [ -d "$new" ] || return 0
++    while IFS= read -r inner; do
++        [ -n "$inner" ] || continue
++        if [ -d "${system:?}/${inner:?}" ] && ! rmdir -- "${system:?}/${inner:?}" 2>/dev/null; then
++            note "$inner is in ${new##*/} as well, it stays there"
++            continue
++        fi
++        mkdir -p "$(dirname "$system/$inner")"
++        mv -- "$new/$inner" "$system/$inner" || fail failed "cannot bring back $inner"
++        note "brought back $inner from an attempt that stopped half way"
++        unfinished=yes
++    done <<EOF
++$(inner_subvolumes "$sub.raye-new")
++EOF
++}
++
++# Did the kernel in this file come with the system?
++own_kernel() { # <name> <file>
++    for folder in "$system"/usr/lib/modules/*/; do
++        [ -r "${folder}vmlinuz" ] && [ -r "${folder}pkgbase" ] || continue
++        [ "$(head -n 1 "${folder}pkgbase")" = "$1" ] || continue
++        cmp -s "${folder}vmlinuz" "$2" && return 0
++    done
++    return 1
++}
++place_kernel() { # <name>
++    mv -f -- "$boot/initramfs-$1.img.raye-new" "$boot/initramfs-$1.img" &&
++        mv -f -- "$boot/vmlinuz-$1.raye-new" "$boot/vmlinuz-$1"
++}
++
++if [ "$1" = finish ]; then
++    unfinished=
++    restart=
++    bring_back
++    for waiting in "$boot"/vmlinuz-*.raye-new; do
++        [ -e "$waiting" ] || continue
++        name=${waiting##*/vmlinuz-}
++        name=${name%.raye-new}
++        # The system of that day is in place when this is its kernel. Its
++        # start-up image comes first, so a kernel still waiting here means
++        # that one is there or waiting too.
++        if own_kernel "$name" "$waiting"; then
++            if [ -e "$boot/initramfs-$name.img.raye-new" ]; then
++                place_kernel "$name"
++            else
++                mv -f -- "$waiting" "$boot/vmlinuz-$name"
++            fi || fail failed "the start-up files of $name are not in place"
++            note "put the start-up files of $name in place"
++            restart=yes
++        else
++            unfinished=yes
++        fi
++    done
++    rm -f -- "$boot"/vmlinuz-*.raye-new "$boot"/initramfs-*.img.raye-new
++    # only a copy that was never in use goes: after the swap this name can be
++    # the system of today
++    if [ -n "$unfinished" ] && [ -d "$new" ]; then
++        btrfs subvolume delete "$new" >/dev/null 2>&1 || note "could not remove $new"
++    fi
++    sync -f "$top"
++    sync -f "$boot"
++    [ -z "$restart" ] || { say restart; exit 0; }
++    say done
++    exit 0
++fi
++
++bring_back
+ snapshot=$system/.snapshots/$number/snapshot
+ [ -d "$snapshot" ] || fail no-snapshot "snapshot $number not found"
+ stamp=$(date +%Y%m%d-%H%M%S)
+-new=$top/$sub.raye-new
+ before=$top/$sub.raye-before-$stamp
+ note "going back to snapshot $number"
+ 
+@@ -132,6 +223,9 @@
      note "snapshot $number had updates waiting for a restart; they will not install"
  fi
  rm -f -- "$new/var/lib/raye-update/offline" "$new/var/lib/raye-update/restore-point"
@@ -10,33 +136,40 @@
  state=$new/var/lib/raye-update/state.json
  if [ -f "$state" ] && [ ! -L "$state" ]; then
      python3 -I - "$state" <<'EOF' || note "could not reset the update state of snapshot $number"
-@@ -196,31 +199,67 @@
+@@ -151,16 +245,7 @@
+ 
+ # Subvolumes inside the system of today (the snapshots themselves, the
+ # containers' folders) are not in a snapshot: they move to the new one.
+-# A subvolume inside one that moves goes with it, so only the outer ones
+-# are listed.
+-children=$(btrfs subvolume list -o "$system" 2>/dev/null |
+-    sed -n 's/^ID [0-9]* gen [0-9]* top level [0-9]* path //p' | sort |
+-    awk -v prefix="$sub/" '
+-        index($0, prefix) != 1 { next }
+-        { inner = substr($0, length(prefix) + 1) }
+-        inner == "" { next }
+-        { for (i = 1; i <= n; i++) if (index(inner "/", kept[i] "/") == 1) next }
+-        { kept[++n] = inner; print inner }')
++children=$(inner_subvolumes "$sub")
+ moved=
+ undo_moves() {
+     printf '%s\n' "$moved" | while IFS= read -r inner; do
+@@ -179,6 +264,50 @@
+ done <<EOF
  $children
  EOF
- 
--# With /boot on its own partition the kernels stay as they are today:
--# the system going back keeps the modules they need.
--if mountpoint -q "${root:-}/boot" 2>/dev/null; then
--    for kernel in "${root:-}"/boot/vmlinuz-*; do
--        [ -e "$kernel" ] || continue
--        version=${kernel##*/vmlinuz-}
--        modules=${root:-}/usr/lib/modules/$version
--        [ -d "$modules" ] || continue
--        [ -d "$new/usr/lib/modules/$version" ] && continue
--        mkdir -p "$new/usr/lib/modules"
--        cp -a --reflink=auto "$modules" "$new/usr/lib/modules/$version" ||
--            note "could not keep the modules of $version"
++
 +# With /boot on its own partition the kernel there is the one of today, and
 +# pacman keeps no older one. A snapshot has its own kernel next to its
 +# modules: that one goes to /boot, with a start-up image made inside the
 +# snapshot. Both wait under another name until the system is swapped, so a
-+# problem on the way leaves today's system as it was.
-+boot=${root:-}/boot
++# problem on the way leaves today's system as it was. This takes a while,
++# so nothing of today's system has moved yet.
 +kernels=
 +drop_kernels() {
 +    for name in $kernels; do
 +        rm -f -- "$boot/vmlinuz-$name.raye-new" "$boot/initramfs-$name.img.raye-new"
-     done
++    done
 +}
 +start_image() { # <version> <name>
 +    # shellcheck disable=SC2016
@@ -66,30 +199,74 @@
 +            fail failed "cannot make the start-up files of $name"
 +        fi
 +    done
-+    [ -z "$kernels" ] || sync "$boot"
- fi
- 
- if ! mv -- "$system" "$before"; then
-+    drop_kernels
-     undo_moves
-     fail failed "cannot rename the system of today"
- fi
- if ! mv -- "$new" "$system"; then
-     mv -- "$before" "$system"
-+    drop_kernels
-     undo_moves
-     fail failed "cannot put snapshot $number in place"
- fi
- 
-+for name in $kernels; do
-+    mv -f -- "$boot/vmlinuz-$name.raye-new" "$boot/vmlinuz-$name" &&
-+        mv -f -- "$boot/initramfs-$name.img.raye-new" "$boot/initramfs-$name.img" ||
-+        note "the start-up files of $name are not in place"
-+done
++    [ -z "$kernels" ] || sync -f "$boot"
++fi
 +
+ while IFS= read -r inner; do
+     [ -n "$inner" ] || continue
+     # the empty folder the snapshot holds in its place
+@@ -187,6 +316,7 @@
+     fi
+     mkdir -p "$(dirname "$new/$inner")"
+     if ! mv -- "$system/$inner" "$new/$inner"; then
++        drop_kernels
+         undo_moves
+         fail failed "cannot move $inner"
+     fi
+@@ -196,29 +326,32 @@
+ $children
+ EOF
+ 
+-# With /boot on its own partition the kernels stay as they are today:
+-# the system going back keeps the modules they need.
+-if mountpoint -q "${root:-}/boot" 2>/dev/null; then
+-    for kernel in "${root:-}"/boot/vmlinuz-*; do
+-        [ -e "$kernel" ] || continue
+-        version=${kernel##*/vmlinuz-}
+-        modules=${root:-}/usr/lib/modules/$version
+-        [ -d "$modules" ] || continue
+-        [ -d "$new/usr/lib/modules/$version" ] && continue
+-        mkdir -p "$new/usr/lib/modules"
+-        cp -a --reflink=auto "$modules" "$new/usr/lib/modules/$version" ||
+-            note "could not keep the modules of $version"
+-    done
++# Both names change in one step where that is possible: there is no moment
++# without a system for the next start.
++if mv --exchange -T -- "$new" "$system" 2>/dev/null; then
++    mv -T -- "$new" "$before" || before=$new
++else
++    if ! mv -- "$system" "$before"; then
++        drop_kernels
++        undo_moves
++        fail failed "cannot rename the system of today"
++    fi
++    if ! mv -- "$new" "$system"; then
++        mv -- "$before" "$system"
++        drop_kernels
++        undo_moves
++        fail failed "cannot put snapshot $number in place"
++    fi
+ fi
+ 
+-if ! mv -- "$system" "$before"; then
+-    undo_moves
+-    fail failed "cannot rename the system of today"
+-fi
+-if ! mv -- "$new" "$system"; then
+-    mv -- "$before" "$system"
+-    undo_moves
+-    fail failed "cannot put snapshot $number in place"
++# The swap has to be on the disk before its kernel replaces today's. When the
++# power goes in between, "finish" does the rest at the next start.
++if [ -n "$kernels" ]; then
++    sync -f "$top"
++    for name in $kernels; do
++        place_kernel "$name" || note "the start-up files of $name are not in place"
++    done
++    sync -f "$boot"
+ fi
+ 
  # only the last system before a go back is kept
- for old in "$top/$sub".raye-before-*; do
-     [ -d "$old" ] || continue
 --- a/src/backends/recovery.cpp
 +++ b/src/backends/recovery.cpp
 @@ -449,7 +449,7 @@

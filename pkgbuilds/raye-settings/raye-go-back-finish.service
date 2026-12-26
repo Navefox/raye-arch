@@ -1,0 +1,17 @@
+# When the power goes while the PC goes back to a restore point, the restore
+# points or the start-up files can be left half way. The next start puts them
+# in their place. On any other start there is nothing to do and it is skipped.
+[Unit]
+Description=Finish going back to an earlier state
+ConditionPathExists=/etc/snapper/configs/root
+ConditionPathExists=|!/.snapshots
+ConditionPathExistsGlob=|/boot/*.raye-new
+After=local-fs.target plymouth-start.service
+Before=raye-go-back-at-boot.service display-manager.service systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c '/usr/lib/raye/raye-settings/snapshot-restore finish | grep -qx restart || exit 0; plymouth display-message --text=raye:go-back; systemctl --no-block reboot'
+
+[Install]
+WantedBy=multi-user.target
