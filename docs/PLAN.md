@@ -52,7 +52,8 @@ edition of Raye Linux.
 ## 7. What Raye Arch packages
 
 Raye Linux is KDE Plasma 6 with Raye's theme, shell and apps on top. Each
-row is one upstream Raye repository and the packages built from it.
+row is one upstream Raye repository and the packages built from it. They are
+the development versions of Raye 4.0 for now.
 
 | Raye repository | Packages | Notes |
 |---|---|---|
@@ -67,8 +68,8 @@ row is one upstream Raye repository and the packages built from it.
 | `update` | `raye-update` | Upstream's program as it is, with pacman in the place of APT (see section 14). |
 | `account`, `community` | `raye-account`, `raye-community` | |
 | `wine` | `raye-wine`, `raye-windows-apps` | Windows programs open with a double click (see section 13). |
-| `iso` | `raye-proton` | What Steam runs Windows games with. The build Raye publishes, since making it takes hours and runs in Steam's own runtime. |
-| (kernel.org) | `linux-raye` | Mainline with the Raye kernel's scheduler, I/O and network choices. |
+| `iso` | `raye-proton` | What Steam runs Windows games with. The build Raye publishes, since making it takes hours and runs in Steam's own runtime. Upstream now fetches it after the install; here it stays on the image, so games work without a download. |
+| (kernel.org) | `linux-raye` | Mainline with the Raye kernel's scheduler, I/O and network choices. It follows the version Arch has. Upstream's patches that are in that version already are taken out by `fixes-in-<version>.patch`. |
 | (NVIDIA) | `linux-raye-nvidia-open`, `raye-nvidia` | NVIDIA's open kernel modules built for `linux-raye`, and the package that brings the whole driver (see section 12). |
 | (Broadcom) | `linux-raye-broadcom-wl` | The driver of some Wi-Fi cards the kernel has none for (see section 12). |
 | written here | `raye-packages` | Answers the questions Raye's programs ask `dpkg-query`, `apt-cache` and `apt-get`, from pacman's own records (see below). |
@@ -76,8 +77,9 @@ row is one upstream Raye repository and the packages built from it.
 
 Rules for every PKGBUILD:
 
-- Sources come from the Raye repository itself, pinned to a commit (the
-  Raye repositories have no release tags yet), with a checksum.
+- Sources come from the Raye repository itself, pinned to a commit: the one
+  behind the newest version tag of its `dev` branch, or where there are no
+  tags a commit its makers finished. A checksum guards everything else.
 - Dependencies come from the official Arch repositories. Nothing is taken
   from the AUR or from another distribution's packaging.
 - `pkgver` is the version the upstream project gives itself, with
@@ -104,6 +106,14 @@ gives the same answers in the same form. It only reads.
 - Some packages the desktop needs bring developer tools into the menu that
   Ubuntu packs apart (Qt Designer, Vulkan Cube and others). `raye-apps` hides
   their entries.
+- The update history in Settings is read from pacman's log.
+- "Sign in with a finger" puts one line into `/etc/pam.d/system-auth`, after the
+  look at whether the account is locked, and takes it out again. The password
+  works in both cases. It has not been tried with a real reader.
+- Upstream opens Plasma on X11 when Wayland does not start. Arch's Plasma has
+  no X11 session here, so that part is left out.
+- Notifications of Flatpak apps go through Plasma. Since 6.8 a program of its
+  own, `plasmanotify`, takes them, and `raye-apps` names it to the portal.
 - The page for drivers asks `ubuntu-drivers`. The answer here is NVIDIA's
   driver on a PC with a card it is for; all other drivers are in the kernel.
 
@@ -154,9 +164,9 @@ processors only (x86-64-v3), which upstream has for those who ask for it.
 What builds today leaves these out, each for a stated reason:
 
 - **Tests.** Upstream's tests run while the packages build wherever they can
-  do so without a desktop. `raye-settings`, `raye-style`, `raye-apps` and
+  do so without a desktop. `raye-settings`, `raye-style`, `raye-shell` and
   `raye-polkit-agent` still build with `BUILD_TESTING=OFF`: their suites need
-  a running Plasma session.
+  a running Plasma session. What is written for Arch in them has tests that run.
 - **Launch ring.** `raye-shell` carries a port to KWin 6.8. KWin loads an
   effect only in the version it was built with, so `raye-shell` has to be
   built again for every KWin release.
@@ -173,17 +183,42 @@ What builds today leaves these out, each for a stated reason:
   releases with Raye's patches, brought over to the version Arch ships. They
   have the names of Arch's packages and a release number just above, such as
   `6.8.4-1.1`. Arch's next version therefore replaces them, and Raye's changes
-  are gone until these recipes follow: raise them whenever Arch does. Two of
-  upstream's patches for each of the first two are not here, because they are
-  for older accounts and for a layout that comes with Raye's look. The patch
-  for Dolphin is only for the standard desktop below.
+  are gone until these recipes follow: raise them whenever Arch does. Only the
+  layout in upstream's patches is not here, because it comes with Raye's look.
+  The patch for Dolphin is only for the standard desktop below.
+- **Parts of Plasma without a recipe.** Upstream changes these too, and here
+  they are still Arch's own: `powerdevil` (the PC locks when the screen turns
+  off after a while without use), `spectacle` and `kpipewire` (a recording
+  keeps its end), `kdeconnect` (wakes Bluetooth less), `kiconthemes` (programs
+  start faster) and `plasma-keyboard` (capitals by themselves). The first one
+  comes first, because it is about security.
+- **Words on the start screen.** Upstream translates them in initramfs-tools.
+  Here they are English in every language.
 - **Not in Arch's repositories.** Some of what Raye Linux installs exists only
   in the AUR or not at all: the printer drivers splix, foo2zjs, brlaser,
   ptouch and escpr, the Brazilian spelling list, and adwaita-qt. Most printers
   work without a driver of their own.
 - **Other desktops.** Raye Linux offers "KDE Plasma (standard)" and Hyprland
   as extra downloads. Neither has a recipe here yet.
-- **Raye .NET desktop.** An extra download as well, without a recipe yet.
+- **Raye .NET desktop.** An extra download as well, without a recipe yet, so
+  Raye Store does not offer it here.
+- **Apps that exist only as a .deb.** Raye Store hides them: ArtCraft,
+  TeamViewer, Etcher, Mullvad and OpenCode. Nightcap comes from its makers' own
+  signed Flatpak repository, which `raye-store` names in
+  `/usr/share/flatpak/remotes.d`.
+- **A full start partition.** The message says to restart and wait, which is how
+  Ubuntu removes old kernels. Here nothing old is kept, so it does not help.
+- **Microsoft's Visual C++ files.** `raye-windows-components` fetches them and
+  checks their signature with `osslsigncode`, which is not in Arch's
+  repositories. Windows programs use Wine's own until then.
+- **Two helpers for Windows programs.** `raye-windows-cleanup` and the unit that
+  prepares the Windows space as soon as Wine changes have no recipe yet. The
+  space is prepared after sign-in by a timer.
+- **PIN and security questions.** Raye's sign-in service is not turned on, and
+  Settings does not show them.
+- **Newer parts of upstream's `iso`.** `raye-firmware` and `raye-firmware-pc`
+  (Arch has its own firmware packages), `raye-netinstall` and
+  `raye-speed-test` have no recipe here.
 
 ## 12. How the system behaves (`raye-base`)
 
@@ -192,11 +227,22 @@ one from Settings or the boot menu; the firewall with private and public
 networks; notices about a full disk, a low battery or a crash; the sleep
 guard; printing to PDF; "Restart to Windows"; the weekly clean-up; light mode
 on a PC with little memory; the keyboard of a Chromebook; Firefox's defaults;
-what a new account starts with. It is built from upstream's files with patches
-for what Arch does another way, and upstream's tests run in `check()`.
+what a new account starts with; the repairs a PC makes by itself. It is built
+from upstream's files with patches for what Arch does another way, and
+upstream's tests run in `check()`. Upstream's small background helpers are one
+Rust program, `raye-helper`, which `raye-base` and `raye-tuning` both use.
 
-Left out: APT and its mirrors, netplan, the initramfs-tools files and TPM
-unlocking.
+Left out, with the reason:
+
+- APT and its mirrors, netplan, the initramfs-tools files, TPM unlocking and
+  disk encryption: Ubuntu's own way, or waiting for an Arch version.
+- `raye-eac-status` and the kernel options for Easy Anti-Cheat: they only
+  matter with Secure Boot, which is not here yet. Settings hides that part.
+- The replacements for the D-Bus files of BlueZ and ModemManager: they spare a
+  wait of Ubuntu's message bus that Arch's `dbus-broker` does not have.
+- Early start of the firewall: Arch's `ufw.service` already starts early.
+- The pointer workaround for AMD cards: `linux-raye` has the fix.
+- `raye-scx`: Arch's `scx-scheds` has the same scheduler.
 
 Upstream puts its own files in place of those of other packages, such as the
 start-up entry of Clock. pacman does not allow that. Where systemd starts the
@@ -211,6 +257,32 @@ network and its scripts, Bluetooth, power profiles, the second graphics card,
 disk health, firmware news. systemd applies the list at the first start of
 the live image, Raye Setup in the system it installs. The list was checked
 against upstream's own measurement of a start (`docs/bench` in their `iso`).
+
+### What a PC repairs by itself
+
+`raye-helper raye-care` looks every hour, and when a service fails: an update
+that was cut short, a full disk, names that are not found on the network, a
+wrong clock, a stuck printer, sound or a taskbar that is gone. It tries twice,
+then says what it could not do. "Check my PC" in Settings runs the same.
+
+- Upstream asks dpkg about cut updates. Here it asks `raye-update cut-short`
+  and has `raye-update repair` finish them. A lock pacman left behind counts
+  as cut only when no pacman runs.
+- An install that hangs is freed by ending what hangs below pacman, such as a
+  hook, and never pacman itself.
+- Upstream looks at whether a service is "enabled". On Arch a link of the
+  package or a socket starts many of them, and systemd calls those "disabled".
+  They count as wanted when something does start them; "masked" is off.
+- Going back by itself after starts that fail is in the program, but nothing
+  starts it, like upstream.
+
+### When the memory runs out
+
+systemd-oomd closes one program before the whole PC hangs. It may only choose
+among the programs a person opened: never the desktop, a game being played, or
+a terminal in which pacman works (two pacman hooks mark it). Ubuntu lets it
+choose in the whole session and upstream takes that back; Arch does not, so
+that file is not needed.
 
 ### The boot menu
 
@@ -304,6 +376,10 @@ that no PC compiles anything. The same here:
   (`/usr/share/raye/stick`). Raye Setup installs from there what the PC needs
   and removes the rest, so the first start already has it, also without a
   network. The stick itself runs without them, like upstream's.
+- What stands in the way of NVIDIA's driver (no network, no repository has it,
+  it failed, the card is too old, or only a restart is missing) is written to
+  `/var/lib/raye/drivers-problem`, and `raye-hw-notice` says it once, with one
+  button. It also names other devices that have no driver.
 - `raye-flatpak-gl` adds the libraries Flatpak games need for NVIDIA's driver.
 - **For the repository:** it should carry Arch's `nvidia-utils`,
   `lib32-nvidia-utils` and `nvidia-settings` of the version the modules are
@@ -320,6 +396,9 @@ looked for one, and Plymouth then waits, with the logo seconds late or not at
 all. `72-raye-start-screen.rules` (in `raye-plymouth-theme`) goes into the
 initramfs and makes Plymouth look again when the screen is there. It is only
 for virtio cards.
+
+Around Christmas the logo wears a hat. Upstream decides that in initramfs-tools;
+here `raye-christmas`, a hook for mkinitcpio, does it before Plymouth starts.
 
 ### Restore points
 
@@ -354,6 +433,10 @@ page inside their window (WebView2), such as sign-in pages:
 
 Neither is specific to Arch.
 
+A setup asks which folder and disk a program goes to, and an installed program
+can be started by its name in a terminal. `raye-windows-apps` runs upstream's
+tests with stand-ins for Wine, so it builds without a Windows space.
+
 ## 14. Updates (`raye-update`)
 
 Settings, the Start menu and the notices read Raye Update's state file and
@@ -365,7 +448,10 @@ the functions that talk to APT. What differs on Arch:
   a new package into an older system.
 - Updates belong together. With one that needs a restart in the set, all of it
   installs at the next start; otherwise all of it installs in use.
-- An install cut short by a power loss is done again as a whole.
+- An install cut short by a power loss is done again as a whole. A package that
+  was half in when the power went is remembered until it is whole again.
+- An update with a kernel or a driver waits when `/boot` has no room for the new
+  start-up image, and one whose image could not be made does not count as done.
 - A new package that does not fit what is installed waits, with those that go
   with it, and the rest comes. pacman by itself refuses the whole update.
 - There is one channel; the Insider page has nothing to switch to yet.
