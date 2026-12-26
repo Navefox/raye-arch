@@ -1,7 +1,7 @@
 pkgbase = raye-wine
 	pkgdesc = Raye's layer for Windows programs, kept apart in /opt/raye-wine
 	pkgver = 11.22.1.raye7.r40.g7d84646
-	pkgrel = 1
+	pkgrel = 2
 	url = https://github.com/Raye-Linux/wine
 	arch = x86_64
 	license = LGPL-2.1-or-later AND GPL-3.0-or-later AND Zlib AND MIT AND MPL-2.0 AND GPL-2.0-or-later AND MS-PL
@@ -96,6 +96,8 @@ pkgbase = raye-wine
 	source = https://dl.winehq.org/wine/wine-mono/11.3.0/wine-mono-11.3.0-x86.tar.xz
 	source = https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86.tar.xz
 	source = https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86_64.tar.xz
+	source = 0001-vkd3d-shader-evaluate-shared-expressions-once.patch
+	source = 0002-win32u-system-colors-of-a-single-program.patch
 	validpgpkeys = DA23579A74D4AD9AF9D3F945CEFAC8EAAF17519D
 	sha256sums = SKIP
 	sha256sums = f172e9c1be73e862057deae1f0e03ce95919986c5df8a18e1c0829c34863c9ee
@@ -111,5 +113,7 @@ pkgbase = raye-wine
 	sha256sums = 54a1b0111c3fe4b785eae688af94d27e64995707ad648b6fee8000381b80d298
 	sha256sums = 2cfc8d5c948602e21eff8a78613e1826f2d033df9672cace87fed56e8310afb6
 	sha256sums = fd88fc7e537d058d7a8abf0c1ebc90c574892a466de86706a26d254710a82814
+	sha256sums = dc1d788b468d0b02779040bb171da2ea4ebca11a0e535a70764367a0be1b3df3
+	sha256sums = 59a15e065566748246436a5ee21861449feca57ec77aa463ee3ffc67427efa55
 
 pkgname = raye-wine

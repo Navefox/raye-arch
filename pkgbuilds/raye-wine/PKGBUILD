@@ -17,7 +17,7 @@
 
 pkgname=raye-wine
 pkgver=11.22.1.raye7.r40.g7d84646
-pkgrel=1
+pkgrel=2
 pkgdesc="Raye's layer for Windows programs, kept apart in /opt/raye-wine"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/wine"
@@ -75,7 +75,9 @@ source=("$pkgname::git+https://github.com/Raye-Linux/wine.git#commit=$_commit"
         "https://github.com/jp7677/dxvk-nvapi/releases/download/v$_nvapi/dxvk-nvapi-v$_nvapi.tar.gz"
         "https://dl.winehq.org/wine/wine-mono/$_mono/wine-mono-$_mono-x86.tar.xz"
         "https://dl.winehq.org/wine/wine-gecko/$_gecko/wine-gecko-$_gecko-x86.tar.xz"
-        "https://dl.winehq.org/wine/wine-gecko/$_gecko/wine-gecko-$_gecko-x86_64.tar.xz")
+        "https://dl.winehq.org/wine/wine-gecko/$_gecko/wine-gecko-$_gecko-x86_64.tar.xz"
+        '0001-vkd3d-shader-evaluate-shared-expressions-once.patch'
+        '0002-win32u-system-colors-of-a-single-program.patch')
 # Upstream's own script checks and unpacks these.
 noextract=("vkd3d-proton-$_vkd3d.tar.zst"
            "dxvk-nvapi-v$_nvapi.tar.gz"
@@ -97,7 +99,9 @@ sha256sums=('SKIP'
             '284033c38e463ba31d40466d650d0c411df6f64bbf8ed3d19c9ca0cadf31dfd3'
             '54a1b0111c3fe4b785eae688af94d27e64995707ad648b6fee8000381b80d298'
             '2cfc8d5c948602e21eff8a78613e1826f2d033df9672cace87fed56e8310afb6'
-            'fd88fc7e537d058d7a8abf0c1ebc90c574892a466de86706a26d254710a82814')
+            'fd88fc7e537d058d7a8abf0c1ebc90c574892a466de86706a26d254710a82814'
+            'dc1d788b468d0b02779040bb171da2ea4ebca11a0e535a70764367a0be1b3df3'
+            '59a15e065566748246436a5ee21861449feca57ec77aa463ee3ffc67427efa55')
 
 pkgver() {
   cd "$pkgname"
@@ -161,6 +165,10 @@ prepare() {
     mapfile -t _list < <(find "$_raye/patches/$_folder/dxvk" -name '*.patch' 2>/dev/null | sort)
     _apply dxvk-raye "${_list[@]}"
   done
+
+  # Two repairs of ours for web pages in Windows programs (Edge WebView2):
+  # pages with WebGL no longer hang, and typed text can be read.
+  _apply "wine-$_wine" "$srcdir"/000[12]-*.patch
 
   # Upstream keeps its helpers in /usr/libexec, which Arch does not use.
   sed -i 's|/usr/libexec/raye-synth|/usr/lib/raye/raye-synth|' \

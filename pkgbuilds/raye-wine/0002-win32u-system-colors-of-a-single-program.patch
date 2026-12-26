@@ -1,0 +1,123 @@
+Subject: win32u: system colors of a single program
+
+HKCU\Software\Wine\AppDefaults\<program>\Colors holds system colors that only
+that program sees, under the names of Control Panel\Colors. Edge WebView2 gets
+those of Windows there: web pages draw a white text box themselves and take
+only the color of the text from the system, so with the dark look what a
+person typed was white on white.
+---
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -297,6 +297,7 @@
+ UINT system_dpi;
+ static RECT work_area;
+ static DWORD process_layout = ~0u;
++static HKEY app_colors_key;  /* system colors that only this program sees */
+ 
+ static HDC display_dc;
+ static pthread_mutex_t display_dc_lock = PTHREAD_MUTEX_INITIALIZER;
+@@ -5291,6 +5292,24 @@
+     return init_entry( &entry->hdr, &entry->dword.val, sizeof(entry->dword.val), REG_DWORD );
+ }
+ 
++/* load an RGB parameter as text, the program's own one first */
++static BOOL load_rgb_entry( struct sysparam_entry *entry, WCHAR *str, DWORD size )
++{
++    char buffer[offsetof( KEY_VALUE_PARTIAL_INFORMATION, Data[32 * sizeof(WCHAR)] )];
++    KEY_VALUE_PARTIAL_INFORMATION *value = (void *)buffer;
++    DWORD count;
++
++    if (app_colors_key && query_reg_ascii_value( app_colors_key, entry->regval, value, sizeof(buffer) ) &&
++        value->Type == REG_SZ && (count = min( value->DataLength, size - sizeof(WCHAR) )))
++    {
++        memcpy( str, value->Data, count );
++        str[count / sizeof(WCHAR)] = 0;
++        entry->loaded = TRUE;
++        return TRUE;
++    }
++    return load_entry( entry, str, size ) != 0;
++}
++
+ /* load an RGB parameter from the registry */
+ static BOOL get_rgb_entry( union sysparam_all_entry *entry, UINT int_param, void *ptr_param, UINT dpi )
+ {
+@@ -5300,7 +5319,7 @@
+     {
+         WCHAR buf[32];
+ 
+-        if (load_entry( &entry->hdr, buf, sizeof(buf) ))
++        if (load_rgb_entry( &entry->hdr, buf, sizeof(buf) ))
+         {
+             DWORD r, g, b;
+             WCHAR *end, *str = buf;
+@@ -6010,6 +6029,7 @@
+ 
+     static const WCHAR oneW[] = {'1',0};
+     static const WCHAR x11driverW[] = {'\\','X','1','1',' ','D','r','i','v','e','r',0};
++    static const WCHAR colorsW[] = {'\\','C','o','l','o','r','s',0};
+ 
+     pthread_mutexattr_init( &attr );
+     pthread_mutexattr_settype( &attr, PTHREAD_MUTEX_RECURSIVE );
+@@ -6092,6 +6112,10 @@
+         {
+             memcpy( appname + i, x11driverW, sizeof(x11driverW) );
+             appkey = reg_open_key( tmpkey, appname, lstrlenW( appname ) * sizeof(WCHAR) );
++
++            /* @@ Wine registry key: HKCU\Software\Wine\AppDefaults\app.exe\Colors */
++            memcpy( appname + i, colorsW, sizeof(colorsW) );
++            app_colors_key = reg_open_key( tmpkey, appname, lstrlenW( appname ) * sizeof(WCHAR) );
+             NtClose( tmpkey );
+         }
+     }
+--- a/loader/wine.inf.in
++++ b/loader/wine.inf.in
+@@ -71,6 +71,7 @@
+     Services, \
+     SessionMgr,\
+     RayeFonts,\
++    RayeWebColors,\
+     ThemeManager
+ 
+ [DefaultInstall]
+@@ -529,6 +530,41 @@
+ HKLM,%FontSubStr%,"Times New Roman TUR,162",,"Times New Roman,162"
+ HKLM,System\CurrentControlSet\Hardware Profiles\Current\Software\Fonts,"LogPixels",0x10003,0x00000060
+ 
++[RayeWebColors]
++;; Web pages inside programs (Edge WebView2) are written for the colors
++;; Windows has out of the box, also in its dark mode: they draw a white box
++;; themselves and take only the color of the text from the system. With a
++;; dark look, what a person types there was white on white. The colors of
++;; selected text stay those of the look.
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"ActiveBorder",2,"180 180 180"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"ActiveTitle",2,"153 180 209"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"AppWorkSpace",2,"171 171 171"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"Background",2,"0 0 0"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"ButtonAlternateFace",2,"0 0 0"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"ButtonDkShadow",2,"105 105 105"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"ButtonFace",2,"240 240 240"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"ButtonHilight",2,"255 255 255"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"ButtonLight",2,"227 227 227"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"ButtonShadow",2,"160 160 160"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"ButtonText",2,"0 0 0"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"GradientActiveTitle",2,"185 209 234"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"GradientInactiveTitle",2,"215 228 242"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"GrayText",2,"109 109 109"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"HotTrackingColor",2,"0 102 204"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"InactiveBorder",2,"244 247 252"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"InactiveTitle",2,"191 205 219"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"InactiveTitleText",2,"0 0 0"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"InfoText",2,"0 0 0"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"InfoWindow",2,"255 255 225"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"Menu",2,"240 240 240"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"MenuBar",2,"240 240 240"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"MenuText",2,"0 0 0"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"Scrollbar",2,"200 200 200"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"TitleText",2,"0 0 0"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"Window",2,"255 255 255"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"WindowFrame",2,"100 100 100"
++HKCU,Software\Wine\AppDefaults\msedgewebview2.exe\Colors,"WindowText",2,"0 0 0"
++
+ [RayeFonts]
+ ;; Fonts programs ask for by name, mapped to the free ones Raye ships,
+ ;; metric twins first. A real font of that name, once installed, wins.

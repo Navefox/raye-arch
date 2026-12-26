@@ -1,0 +1,140 @@
+Subject: vkd3d-shader: evaluate shared expressions once
+
+When the shader compiler folds "condition ? a : b" it looks through a and b
+for the same condition. It did so again for every use of an expression, so a
+chain in which each step uses the one before it twice took twice as long with
+each step, and a longer one never ended. Web pages do this in WebGL: the
+sign-in page of Roblox stopped answering, in Roblox Studio and in every other
+program that shows it with Edge WebView2.
+
+Each expression is now evaluated once per condition and its result kept. The
+compiled shaders are the same as before, byte for byte.
+---
+--- a/libs/vkd3d/libs/vkd3d-shader/hlsl_codegen.c
++++ b/libs/vkd3d/libs/vkd3d-shader/hlsl_codegen.c
+@@ -10035,27 +10035,43 @@
+     return false;
+ }
+ 
+-/* Replaces all conditionals in an expression chain of the form (cond ? x : y)
+- * with x or y, assuming cond = cond_value. */
++struct evaluated_expr_entry
++{
++    struct rb_entry entry;
++    const struct hlsl_ir_node *instr;
++    struct hlsl_ir_node *res;
++};
++
++static int evaluated_expr_entry_compare(const void *key, const struct rb_entry *entry)
++{
++    const struct evaluated_expr_entry *e = RB_ENTRY_VALUE(entry, struct evaluated_expr_entry, entry);
++
++    return vkd3d_ptr_compare(key, e->instr);
++}
++
++static void evaluated_expr_entry_destroy(struct rb_entry *entry, void *context)
++{
++    free(RB_ENTRY_VALUE(entry, struct evaluated_expr_entry, entry));
++}
++
+ static struct hlsl_ir_node *evaluate_conditionals_recurse(struct hlsl_ctx *ctx,
+         struct hlsl_block *block, const struct hlsl_ir_node *cond, bool cond_value,
+-        struct hlsl_ir_node *instr, const struct vkd3d_shader_location *loc)
++        struct hlsl_ir_node *instr, const struct vkd3d_shader_location *loc, struct rb_tree *evaluated);
++
++static struct hlsl_ir_node *evaluate_conditionals_expr(struct hlsl_ctx *ctx,
++        struct hlsl_block *block, const struct hlsl_ir_node *cond, bool cond_value,
++        struct hlsl_ir_expr *expr, const struct vkd3d_shader_location *loc, struct rb_tree *evaluated)
+ {
+     struct hlsl_ir_node *operands[HLSL_MAX_OPERANDS] = {0};
+-    struct hlsl_ir_expr *expr;
+     struct hlsl_ir_node *res;
+     bool progress = false;
+     unsigned int i;
+ 
+-    if (instr->type != HLSL_IR_EXPR)
+-        return NULL;
+-    expr = hlsl_ir_expr(instr);
+-
+     if (expr->op == HLSL_OP3_TERNARY && nodes_are_equivalent(cond, expr->operands[0].node))
+     {
+         struct hlsl_ir_node *x = cond_value ? expr->operands[1].node : expr->operands[2].node;
+ 
+-        res = evaluate_conditionals_recurse(ctx, block, cond, cond_value, x, loc);
++        res = evaluate_conditionals_recurse(ctx, block, cond, cond_value, x, loc, evaluated);
+         return res ? res : x;
+     }
+ 
+@@ -10064,7 +10080,8 @@
+         if (!expr->operands[i].node)
+             break;
+ 
+-        operands[i] = evaluate_conditionals_recurse(ctx, block, cond, cond_value, expr->operands[i].node, loc);
++        operands[i] = evaluate_conditionals_recurse(ctx, block,
++                cond, cond_value, expr->operands[i].node, loc, evaluated);
+ 
+         if (operands[i])
+             progress = true;
+@@ -10078,6 +10095,51 @@
+     return NULL;
+ }
+ 
++/* An expression can be used by several others. Each one is evaluated once and
++ * its result remembered: without that, a chain in which every step uses the
++ * step before it twice takes twice as long with each step. */
++static struct hlsl_ir_node *evaluate_conditionals_recurse(struct hlsl_ctx *ctx,
++        struct hlsl_block *block, const struct hlsl_ir_node *cond, bool cond_value,
++        struct hlsl_ir_node *instr, const struct vkd3d_shader_location *loc, struct rb_tree *evaluated)
++{
++    struct evaluated_expr_entry *e;
++    struct rb_entry *entry;
++    struct hlsl_ir_node *res;
++
++    if (instr->type != HLSL_IR_EXPR)
++        return NULL;
++
++    if ((entry = rb_get(evaluated, instr)))
++        return RB_ENTRY_VALUE(entry, struct evaluated_expr_entry, entry)->res;
++
++    res = evaluate_conditionals_expr(ctx, block, cond, cond_value, hlsl_ir_expr(instr), loc, evaluated);
++
++    if ((e = hlsl_alloc(ctx, sizeof(*e))))
++    {
++        e->instr = instr;
++        e->res = res;
++        rb_put(evaluated, instr, &e->entry);
++    }
++
++    return res;
++}
++
++/* Replaces all conditionals in an expression chain of the form (cond ? x : y)
++ * with x or y, assuming cond = cond_value. */
++static struct hlsl_ir_node *evaluate_conditionals(struct hlsl_ctx *ctx,
++        struct hlsl_block *block, const struct hlsl_ir_node *cond, bool cond_value,
++        struct hlsl_ir_node *instr, const struct vkd3d_shader_location *loc)
++{
++    struct rb_tree evaluated;
++    struct hlsl_ir_node *res;
++
++    rb_init(&evaluated, evaluated_expr_entry_compare);
++    res = evaluate_conditionals_recurse(ctx, block, cond, cond_value, instr, loc, &evaluated);
++    rb_destroy(&evaluated, evaluated_expr_entry_destroy, NULL);
++
++    return res;
++}
++
+ static struct hlsl_ir_node *fold_conditional_identities(struct hlsl_ctx *ctx,
+         struct hlsl_ir_node *instr, struct hlsl_block *block)
+ {
+@@ -10133,8 +10195,8 @@
+     if (ec && ec->op == HLSL_OP1_LOGIC_NOT)
+         return hlsl_add_conditional(ctx, block, ec->operands[0].node, y, x);
+ 
+-    res_x = evaluate_conditionals_recurse(ctx, block, c, true, x, &instr->loc);
+-    res_y = evaluate_conditionals_recurse(ctx, block, c, false, y, &instr->loc);
++    res_x = evaluate_conditionals(ctx, block, c, true, x, &instr->loc);
++    res_y = evaluate_conditionals(ctx, block, c, false, y, &instr->loc);
+     if (res_x || res_y)
+         return hlsl_add_conditional(ctx, block, c, res_x ? res_x : x, res_y ? res_y : y);
+ 
