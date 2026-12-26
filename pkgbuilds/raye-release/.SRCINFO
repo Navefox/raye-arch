@@ -1,7 +1,7 @@
 pkgbase = raye-release
 	pkgdesc = Names the system Raye Arch
-	pkgver = 3.0
-	pkgrel = 3
+	pkgver = 4.0
+	pkgrel = 1
 	url = https://github.com/Raye-Linux/raye-arch
 	arch = any
 	license = GPL-3.0-or-later
@@ -9,8 +9,8 @@ pkgbase = raye-release
 	source = os-release
 	source = lsb-release
 	source = raye-release.hook
-	sha256sums = 337cded56ff25347646f00ce192f02f1dc999c0dbb39aa16db4a4cd1b50ef3b6
-	sha256sums = 3c85a017f2f451dcfc19bdc6b7f07b624daf5c4c4ef6050508d539332f170a27
+	sha256sums = 7aa2b3d85f34a8763a9ccca17b88ca6efc2604b68e0d242c21e45eba159e5371
+	sha256sums = 642ae24d167297f8831f13b58d68edd27093a8f3655020da520db9db6d58b3b6
 	sha256sums = 7ba3812c6d83686f70be670227cfc6bd7057844f4b115447a5cc656e3d43467b
 
 pkgname = raye-release
