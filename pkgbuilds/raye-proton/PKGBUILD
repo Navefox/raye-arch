@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# Raye Proton, what Steam runs Windows games with: GE-Proton, built by Raye
+# in Valve's own build container.
+#
+# The build takes hours and about 80 GB, and its result runs in Steam's
+# runtime, not on the system's libraries. So this takes the very files Raye
+# Linux ships, from the package Raye publishes. The checksum is the one in
+# the package list signed with Raye's archive key,
+# EA7369D4C3A310B2DF3DFC16D3AA2E625DDE161E.
+
+pkgname=raye-proton
+_ge=11.14
+_build=2
+pkgver=${_ge}.raye${_build}
+pkgrel=1
+pkgdesc="Steam compatibility tool for Windows games, built by Raye"
+arch=('x86_64')
+url="https://github.com/Raye-Linux/iso"
+license=('BSD-3-Clause AND LGPL-2.1-or-later AND Zlib AND GPL-3.0-or-later AND LicenseRef-raye-proton')
+depends=('bash' 'coreutils' 'diffutils' 'python' 'systemd')
+makedepends=('git')
+checkdepends=('python-pytest')
+optdepends=('steam: the games'
+            'flatpak: for the Steam of the Store'
+            'raye-wine: knows the graphics cards that need Direct3D on OpenGL')
+# Shipped as it was built: Steam's runtime has what it needs.
+options=('!strip' '!debug' 'staticlibs' 'libtool' 'emptydirs')
+_commit=39fb37e65f4d381a8421eb456e2c4bd427ea1afa
+source=("https://dl.rayelinux.com/apt/pool/main/r/raye-proton/raye-proton_$_ge+raye${_build}_amd64.deb"
+        "raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=$_commit")
+noextract=("raye-proton_$_ge+raye${_build}_amd64.deb")
+sha256sums=('355c78b28968ea2acd700889a4c61bdc7f19c892b208fe8a77f168779d54d57b'
+            'SKIP')
+
+prepare() {
+  mkdir -p tool
+  bsdtar -xOf "raye-proton_$_ge+raye${_build}_amd64.deb" 'data.tar*' | bsdtar -xf - -C tool
+}
+
+check() {
+  local _tool=tool/usr/share/steam/compatibilitytools.d/raye-proton
+  # The published tool is the build this recipe names, with Steam's bridge.
+  test -x "$_tool/proton"
+  test -e "$_tool/files/lib/wine/x86_64-windows/lsteamclient.dll"
+  grep -q '"display_name" "Raye Proton"$' "$_tool/compatibilitytool.vdf"
+  cmp "$_tool/user_settings.py" raye-iso/packages/raye-proton/raye/user_settings.py
+  # The helpers. What reads Debian's packaging files says nothing here.
+  python -B -m pytest -q -p no:cacheprovider raye-iso/packages/raye-proton/tests
+  python -B -m pytest -q -p no:cacheprovider \
+    raye-iso/packages/raye-base/release/proton/tests/test_bench.py
+}
+
+package() {
+  local _user="$pkgdir/usr/lib/systemd/user"
+  local _raye=raye-iso/packages/raye-proton/raye
+  local _bench=raye-iso/packages/raye-base/release/proton
+
+  install -d "$pkgdir/usr/share/steam" "$pkgdir/usr/share/licenses/$pkgname"
+  cp -a --no-preserve=ownership tool/usr/share/steam/compatibilitytools.d "$pkgdir/usr/share/steam/"
+  cp -a --no-preserve=ownership tool/usr/share/doc/raye-proton/licenses/. \
+    "$pkgdir/usr/share/licenses/$pkgname/"
+
+  install -Dm755 -t "$pkgdir/usr/lib/raye" "$_raye"/raye-proton-{setup,default}
+  install -Dm644 -t "$_user" "$_raye"/raye-proton-{setup.service,default.service,default.path}
+  sed -i 's|/usr/libexec/|/usr/lib/raye/|g' "$_user"/raye-proton-*.service
+
+  # Compares compatibility tools with the same programs.
+  install -Dm755 -t "$pkgdir/usr/bin" "$_bench/raye-proton-bench"
+  install -Dm644 -t "$pkgdir/usr/share/raye/proton-bench" "$_bench/tools.tsv"
+
+  # Upstream's package turns these on when it is installed.
+  install -d "$_user/default.target.wants"
+  ln -s ../raye-proton-setup.service ../raye-proton-default.path "$_user/default.target.wants/"
+}

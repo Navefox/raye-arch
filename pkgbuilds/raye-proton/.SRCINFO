@@ -1,0 +1,29 @@
+pkgbase = raye-proton
+	pkgdesc = Steam compatibility tool for Windows games, built by Raye
+	pkgver = 11.14.raye2
+	pkgrel = 1
+	url = https://github.com/Raye-Linux/iso
+	arch = x86_64
+	license = BSD-3-Clause AND LGPL-2.1-or-later AND Zlib AND GPL-3.0-or-later AND LicenseRef-raye-proton
+	checkdepends = python-pytest
+	makedepends = git
+	depends = bash
+	depends = coreutils
+	depends = diffutils
+	depends = python
+	depends = systemd
+	optdepends = steam: the games
+	optdepends = flatpak: for the Steam of the Store
+	optdepends = raye-wine: knows the graphics cards that need Direct3D on OpenGL
+	noextract = raye-proton_11.14+raye2_amd64.deb
+	options = !strip
+	options = !debug
+	options = staticlibs
+	options = libtool
+	options = emptydirs
+	source = https://dl.rayelinux.com/apt/pool/main/r/raye-proton/raye-proton_11.14+raye2_amd64.deb
+	source = raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=39fb37e65f4d381a8421eb456e2c4bd427ea1afa
+	sha256sums = 355c78b28968ea2acd700889a4c61bdc7f19c892b208fe8a77f168779d54d57b
+	sha256sums = SKIP
+
+pkgname = raye-proton
