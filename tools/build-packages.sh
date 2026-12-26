@@ -147,7 +147,7 @@ make_package() { # name
   done
 
   chroot --userspec=1000:1000 "$root" /usr/bin/env -i PATH=/usr/bin HOME=/home/builder \
-    LANG=C.UTF-8 TERM=dumb USER=builder LOGNAME=builder PACKAGER="${PACKAGER:-}" \
+    LANG=C.UTF-8 TERM=dumb USER=builder LOGNAME=builder ${PACKAGER:+PACKAGER="$PACKAGER"} \
     /bin/bash -lc 'cd /build/recipe && exec makepkg --noconfirm --noprogressbar'
 
   flock 9
