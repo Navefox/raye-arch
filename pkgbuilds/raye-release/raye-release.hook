@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = etc/lsb-release
+Target = usr/share/raye/lsb-release
+
+[Action]
+Description = Naming the system Raye Arch...
+When = PostTransaction
+Exec = /bin/sh -c '[ ! -e /etc/lsb-release ] || install -m644 /usr/share/raye/lsb-release /etc/lsb-release'

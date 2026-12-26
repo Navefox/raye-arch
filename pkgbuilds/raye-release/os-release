@@ -1,8 +1,8 @@
-NAME="Raye Linux"
-PRETTY_NAME="Raye Linux 3.0 (Arch)"
+NAME="Raye Arch"
+PRETTY_NAME="Raye Arch 3.0"
 ID=raye
 ID_LIKE=arch
-VERSION="3.0 (Arch)"
+VERSION="3.0"
 VERSION_ID="3.0"
 VARIANT="Arch"
 VARIANT_ID=arch
