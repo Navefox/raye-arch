@@ -122,8 +122,8 @@ make_package() { # name
   chown -R 1000:1000 "$root/build"
   chown 1000:1000 "$root/sources"
 
-  # What the recipe says it needs, and nothing else. JACK comes from PipeWire,
-  # as in the image.
+  # What the recipe says it needs, and nothing else. When a part of that wants
+  # JACK it comes from PipeWire, as in the image: pacman alone would pick jack2.
   # shellcheck disable=SC2016
   mapfile -t deps < <(chroot --userspec=1000:1000 "$root" /bin/bash -c '
     cd /build/recipe; CARCH=x86_64; source ./PKGBUILD
@@ -131,8 +131,9 @@ make_package() { # name
   # One at a time: they share the downloads and the repository.
   exec 9> "$RAYE_BUILD/.lock"
   flock 9
-  if printf '%s\n' "${deps[@]}" | grep -qx pipewire-jack; then
-    chroot "$root" pacman -Sy --noconfirm --needed --asdeps pipewire-jack
+  chroot "$root" pacman -Sy
+  if grep -q jack <<< "$(chroot "$root" pacman -Sp --noconfirm --needed "${deps[@]}" 2>&1)"; then
+    chroot "$root" pacman -S --noconfirm --needed --asdeps pipewire-jack
   fi
   chroot "$root" pacman -Syu --noconfirm --needed --asdeps "${deps[@]}"
   flock -u 9
