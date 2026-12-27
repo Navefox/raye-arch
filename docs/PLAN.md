@@ -19,11 +19,30 @@ edition of Raye Linux.
 
 ## 3. Repository and mirror plan
 
-- Host a dedicated pacman repository (`raye-arch.db`) signed with a dedicated
+- Host a dedicated pacman repository (`raye.db`) signed with a dedicated
   GPG key separate from Raye Linux's APT archive key.
 - Mirror the Git repository alongside the other Raye repositories (GitHub,
   Codeberg, GitLab, Forgejo, Cloudflare R2).
 - Never push packages to Raye Linux's APT repository (`resolute*`).
+
+How it works:
+
+1. `tools/make-signing-key.sh` makes the key, once. Its keeper has the only
+   copies of the secret half; the public half goes into `raye-keyring`.
+2. `tools/build-packages.sh` builds, and `tools/make-repository.sh` signs the
+   packages and their list and makes the folder a web server hands out.
+3. `raye-keyring` brings the key and the address (`raye-mirrorlist`) onto every
+   PC, so an update can move all of them to another server. Raye Setup makes the
+   new system trust the key.
+4. `tools/publish-packages.sh` uploads that folder to the "packages" release of
+   this repository on GitHub, packages first and the list last. A second server
+   is one more line in `raye-mirrorlist`.
+5. `tools/sign-image.sh` signs an image and writes its checksum. An image is over
+   4 GB and GitHub takes files up to 2 GB, so it needs another place.
+6. `[raye]` is the first repository in `pacman.conf`, because some of its
+   packages are Arch's with Raye's changes and have the same name. pacman then
+   stays with ours even when Arch has a newer version, so these recipes have to
+   follow Arch without delay.
 
 ## 4. Release channels
 
@@ -136,8 +155,9 @@ gives the same answers in the same form. It only reads.
 7. **M7, testing channel.** First public testing image, then owner review
    and the security check before anything is called official.
 
-M1 to M3, M5 and M6 are done on `dev`; M4 waits for a signing key and a place
-to serve the repository from.
+M1 to M3, M5 and M6 are done on `dev`. For M4 everything is ready but the key
+itself and the first upload. M7 is the beta of January 2027:
+[BETA.md](BETA.md) is what its testers read.
 
 Later: Secure Boot; encryption with a recovery key and unlocking by the TPM
 chip; "Reinstall and keep my files"; PCs without UEFI; and the kernel for newer
@@ -155,9 +175,9 @@ processors only (x86-64-v3), which upstream has for those who ask for it.
 - **archiso profile.** Whether the profile may start from the example
   profile that ships with archiso (GPL-3.0-or-later, an upstream project),
   or must be written from nothing.
-- **Hosting.** Where the pacman repository and the images are served from,
-  and who holds the key that signs them. Until then an installed system gets
-  Arch's updates but none of Raye's own packages.
+- **Hosting.** Where the images are served from, and who holds the key. The
+  address in `raye-mirrorlist` has to answer before the first image goes out:
+  pacman updates nothing at all when one of its repositories is missing.
 
 ## 11. Known gaps in the packages
 
@@ -179,19 +199,18 @@ What builds today leaves these out, each for a stated reason:
   name of the system into `/etc/lsb-release`. `pacman -Qkk` reports these
   files as changed.
 - **Plasma's own packages.** Raye changes Plasma in its source, so
-  `plasma-workspace`, `plasma-desktop` and `konsole` are built here from KDE's
-  releases with Raye's patches, brought over to the version Arch ships. They
-  have the names of Arch's packages and a release number just above, such as
-  `6.8.4-1.1`. Arch's next version therefore replaces them, and Raye's changes
-  are gone until these recipes follow: raise them whenever Arch does. Only the
-  layout in upstream's patches is not here, because it comes with Raye's look.
-  The patch for Dolphin is only for the standard desktop below.
+  `plasma-workspace`, `plasma-desktop`, `powerdevil` and `konsole` are built
+  here from KDE's releases with Raye's patches, brought over to the version
+  Arch ships. They have the names of Arch's packages and a release number just
+  above, such as `6.8.4-1.1`. Without the `[raye]` repository Arch's next
+  version replaces them and Raye's changes are gone; with it they stay behind
+  until these recipes follow. Raise them whenever Arch does. Only the layout in
+  upstream's patches is not here, because it comes with Raye's look. The patch
+  for Dolphin is only for the standard desktop below.
 - **Parts of Plasma without a recipe.** Upstream changes these too, and here
-  they are still Arch's own: `powerdevil` (the PC locks when the screen turns
-  off after a while without use), `spectacle` and `kpipewire` (a recording
-  keeps its end), `kdeconnect` (wakes Bluetooth less), `kiconthemes` (programs
-  start faster) and `plasma-keyboard` (capitals by themselves). The first one
-  comes first, because it is about security.
+  they are still Arch's own: `spectacle` and `kpipewire` (a recording keeps its
+  end), `kdeconnect` (wakes Bluetooth less), `kiconthemes` (programs start
+  faster) and `plasma-keyboard` (capitals by themselves).
 - **Words on the start screen.** Upstream translates them in initramfs-tools.
   Here they are English in every language.
 - **Not in Arch's repositories.** Some of what Raye Linux installs exists only
