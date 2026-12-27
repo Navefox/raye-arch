@@ -23,6 +23,10 @@ everything that matters to you.
    sha256sum -c raye-arch-*.iso.sha256
    ```
 
+   The `.sig` file is for those who also want to check who made it. The key is
+   `pkgbuilds/raye-keyring/raye.gpg` in this repository, with the fingerprint
+   `B108 9A2A 84E9 E90D DEC7  2D46 DCA3 DB4C 7CDF 0A04`.
+
 2. Write the image to the USB stick with a program for that, such as Fedora
    Media Writer or Rufus. Copying the file onto the stick is not enough.
 3. Start the PC from the stick. Pick "Try Raye Arch without installing" to look
