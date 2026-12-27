@@ -158,8 +158,8 @@ gives the same answers in the same form. It only reads.
 7. **M7, testing channel.** First public testing image, then owner review
    and the security check before anything is called official.
 
-M1 to M3, M5 and M6 are done on `dev`. For M4 only the first upload is missing.
-M7 is the beta of January 2027:
+M1 to M6 are done on `dev`: the packages are online since 27 December 2026, and
+an installed system gets them from there. M7 is the beta of January 2027:
 [BETA.md](BETA.md) is what its testers read.
 
 Later: Secure Boot; encryption with a recovery key and unlocking by the TPM
@@ -178,9 +178,9 @@ processors only (x86-64-v3), which upstream has for those who ask for it.
 - **archiso profile.** Whether the profile may start from the example
   profile that ships with archiso (GPL-3.0-or-later, an upstream project),
   or must be written from nothing.
-- **Hosting.** Where the images are served from. The address in
-  `raye-mirrorlist` has to answer before the first image goes out: pacman
-  updates nothing at all when one of its repositories is missing.
+- **Hosting.** Where the images are served from. The packages are on GitHub.
+  Their address in `raye-mirrorlist` has to keep answering: pacman updates
+  nothing at all when one of its repositories is missing.
 
 ## 11. Known gaps in the packages
 
