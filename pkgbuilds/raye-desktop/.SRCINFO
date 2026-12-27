@@ -1,6 +1,6 @@
 pkgbase = raye-desktop
-	pkgver = 3.0
-	pkgrel = 2
+	pkgver = 4.0
+	pkgrel = 1
 	url = https://github.com/Raye-Linux/raye-arch
 	arch = any
 	license = GPL-3.0-or-later
@@ -12,6 +12,7 @@ pkgname = raye-system
 	depends = raye-tuning
 	depends = raye-grub-theme
 	depends = raye-plymouth-theme
+	depends = raye-keyring
 	depends = base
 	depends = linux-raye
 	depends = linux-firmware

@@ -10,8 +10,8 @@
 
 pkgbase=raye-desktop
 pkgname=('raye-system' 'raye-desktop' 'raye-gaming')
-pkgver=3.0
-pkgrel=2
+pkgver=4.0
+pkgrel=1
 arch=('any')
 url="https://github.com/Raye-Linux/raye-arch"
 license=('GPL-3.0-or-later')
@@ -21,6 +21,8 @@ package_raye-system() {
   depends=(
     # Raye's own part, with its settings for speed.
     'raye-release' 'raye-base' 'raye-tuning' 'raye-grub-theme' 'raye-plymouth-theme'
+    # Where its updates come from, and the key they are signed with.
+    'raye-keyring'
     # Start-up.
     'base' 'linux-raye' 'linux-firmware' 'sof-firmware' 'intel-ucode' 'amd-ucode' 'mkinitcpio'
     'grub' 'efibootmgr' 'os-prober' 'plymouth' 'zstd' 'zram-generator'
