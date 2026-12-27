@@ -26,6 +26,11 @@ configs, or patches from other Linux distributions.
 - Commit messages should be one short English sentence.
 - Never commit tokens, passwords, private keys, or personal data.
 
+## Trying it
+
+There is no official release yet. [docs/BETA.md](docs/BETA.md) says what the beta
+needs, what does not work yet and how to tell us about problems.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines and [docs/PLAN.md](docs/PLAN.md)
