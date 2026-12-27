@@ -130,7 +130,7 @@ def test_pacman_gets_a_server_and_keys_of_its_own(world):
     servers = [l for l in world.read("etc/pacman.d/mirrorlist").splitlines() if l.startswith("Server")]
     assert servers == ["Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch"]
     asked = world.asked()
-    assert asked.index("pacman-key --init") < asked.index("pacman-key --populate archlinux")
+    assert asked.index("pacman-key --init") < asked.index("pacman-key --populate")
     assert "gpgconf --homedir /etc/pacman.d/gnupg --kill all" in asked, "it would keep the disk busy"
 
 

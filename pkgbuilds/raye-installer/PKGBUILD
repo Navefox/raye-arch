@@ -22,7 +22,7 @@
 
 pkgname=raye-installer
 pkgver=4.0.0.dev6.r154.g1ca98ec
-pkgrel=1
+pkgrel=2
 pkgdesc="Raye Setup: install Raye Arch from the live system"
 arch=('any')
 url="https://github.com/Raye-Linux/installer"
@@ -70,7 +70,7 @@ sha256sums=('SKIP'
             'c075cd46d1a06369043bbc9d43c23d2536cf462ec18a608bf13d9a18918c1bb7'
             'fa60732c969ba078d49870197d4f45945ab80e05f1044c27962b45675344f47b'
             '4ed0471c6610cbed7d6d88e1238ec8dfbf015ae480efaaa719f7f53853d3a0ac'
-            '4fcb197f315028d2f051c6dbc65e28ed0dad6f96d8e46ca4ce3a1c612ad418c4'
+            'ae1f2a3063a5d86a96885b0d3e9efe2d49a3860a09e6c402b889e10a815dce6b'
             'c03e0c50a40ccb288178fbc541deba4586526b69c2199d4cc6dd9410bbb4c822'
             '062c4d1dd6f455001991644619b0f34e5a00e7f8d14b1b87aa3f0f02c2fdc81a'
             '0ea01e956bf9b11eeb2042b093f41a4e4811d8e52e97b229d60d4ea0cfa87bfb'
@@ -85,7 +85,7 @@ sha256sums=('SKIP'
             '4d4e16b1c58a4c1a87a2e58ed8a9e2e4ee8db602517cb4d0d84990be733fd33b'
             '039d0d62ee7b1c3d9fc7c9fa09d3c2391a02a7f625ef733b9a0c3f300dd88a4b'
             '9f927bcdb61ef5cb278febcf4ae64ab2579f41d551294209bba2b1010eb61ddb'
-            'f82e831c7bfa90a68f54a53dd55f4a157d8b55f36e537ea2d5ddb1e7963ae7a8')
+            '76dfae2feb2c0900a1f6801ef5a077fca3787363d5881bd67cd04f1f126e65b3')
 
 pkgver() {
   cd "$pkgname"
