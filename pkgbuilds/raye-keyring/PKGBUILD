@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: whozach <354028294+whozach@users.noreply.github.com>
+
+# What a PC needs to get Raye's packages with its updates: the public half of
+# the key that signs them, and the address they come from. pacman takes no
+# package that another key signed.
+#
+# raye.gpg is written by tools/make-signing-key.sh. The address is in a file of
+# its own, so an update can move every PC to another server.
+
+pkgname=raye-keyring
+pkgver=20261226
+pkgrel=1
+pkgdesc="The key and the address of Raye Arch's packages"
+arch=('any')
+url="https://github.com/Raye-Linux/raye-arch"
+license=('GPL-3.0-or-later')
+depends=('pacman')
+makedepends=('gnupg')
+backup=('etc/pacman.d/raye-mirrorlist')
+install=raye-keyring.install
+source=('raye.gpg' 'raye-mirrorlist')
+sha256sums=('577495ff8e6775bf0f4d425395896d70ea4e21ed029d26fa7a3c2bc293a2f6a4'
+            '03b056d376a7a08a1dc0e987c255cd0cbf4f3f28d34e16a0447866476673bcee')
+
+build() {
+  # Which keys pacman-key signs on each PC, which makes them good for packages.
+  # The 4 means that they cannot make another key good by themselves.
+  gpg --homedir "$(mktemp -d)" --batch --with-colons --show-keys raye.gpg |
+    awk -F: '$1 == "pub" { main = 1 } $1 == "fpr" && main { print $10 ":4:"; main = 0 }' >raye-trusted
+}
+
+check() {
+  local _packets
+  _packets=$(gpg --homedir "$(mktemp -d)" --batch --list-packets raye.gpg)
+  # One key, and only its public half.
+  [[ $(grep -c '^:public key packet' <<<"$_packets") == 1 ]]
+  if grep -i '^:secret' <<<"$_packets"; then return 1; fi
+  [[ $(<raye-trusted) =~ ^[0-9A-F]{40}:4:$ ]]
+  grep -q '^Server = https://' raye-mirrorlist
+
+  # pacman-key takes it, and trusts it afterwards.
+  local _dir
+  _dir=$(mktemp -d)
+  mkdir "$_dir/keyrings"
+  cp raye.gpg raye-trusted "$_dir/keyrings/"
+  fakeroot pacman-key --gpgdir "$_dir/gnupg" --init
+  fakeroot pacman-key --gpgdir "$_dir/gnupg" --populate-from "$_dir/keyrings" --populate raye
+  gpg --homedir "$_dir/gnupg" --batch --with-colons --list-keys "$(cut -d: -f1 raye-trusted)" |
+    grep -q '^pub:f:'
+  gpgconf --homedir "$_dir/gnupg" --kill all
+}
+
+package() {
+  install -Dm644 -t "$pkgdir/usr/share/pacman/keyrings" raye.gpg raye-trusted
+  install -Dm644 -t "$pkgdir/etc/pacman.d" raye-mirrorlist
+}

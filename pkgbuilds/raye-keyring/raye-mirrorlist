@@ -1,0 +1,3 @@
+# Where Raye Arch's own packages come from. An update may change this file.
+# pacman asks the servers in this order and takes the first that answers.
+Server = https://github.com/Raye-Linux/raye-arch/releases/download/packages

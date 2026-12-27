@@ -1,0 +1,17 @@
+pkgbase = raye-keyring
+	pkgdesc = The key and the address of Raye Arch's packages
+	pkgver = 20261226
+	pkgrel = 1
+	url = https://github.com/Raye-Linux/raye-arch
+	install = raye-keyring.install
+	arch = any
+	license = GPL-3.0-or-later
+	makedepends = gnupg
+	depends = pacman
+	backup = etc/pacman.d/raye-mirrorlist
+	source = raye.gpg
+	source = raye-mirrorlist
+	sha256sums = 577495ff8e6775bf0f4d425395896d70ea4e21ed029d26fa7a3c2bc293a2f6a4
+	sha256sums = 03b056d376a7a08a1dc0e987c255cd0cbf4f3f28d34e16a0447866476673bcee
+
+pkgname = raye-keyring

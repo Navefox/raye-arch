@@ -1,0 +1,10 @@
+post_install() {
+  # An image has no keys yet, Raye Setup adds them on the new system.
+  if [ -e etc/pacman.d/gnupg/pubring.gpg ] || [ -e etc/pacman.d/gnupg/pubring.kbx ]; then
+    /usr/bin/pacman-key --populate raye
+  fi
+}
+
+post_upgrade() {
+  post_install
+}
