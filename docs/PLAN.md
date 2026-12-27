@@ -238,6 +238,10 @@ What builds today leaves these out, each for a stated reason:
   space is prepared after sign-in by a timer.
 - **PIN and security questions.** Raye's sign-in service is not turned on, and
   Settings does not show them.
+- **One key for braille displays.** `/etc/brlapi.key` is made while the image is
+  built, so every installed system has the same one. It only matters where
+  `brltty` is turned on, and there only to other users of the same PC. Raye Setup
+  should make a new one.
 - **Newer parts of upstream's `iso`.** `raye-firmware` and `raye-firmware-pc`
   (Arch has its own firmware packages), `raye-netinstall` and
   `raye-speed-test` have no recipe here.
