@@ -6,8 +6,9 @@
 #   iso/build.sh <folder with the Raye Arch packages> [output folder]
 #
 # The packages are the *.pkg.tar.zst files tools/build-packages.sh makes.
-# They are not signed yet, so this is for test images only. The work needs
-# about 20 GB in $TMPDIR (default /var/tmp).
+# They are taken as they are, so use only what you built yourself. For an image
+# others get, sign it afterwards with tools/sign-image.sh. The work needs about
+# 20 GB in $TMPDIR (default /var/tmp).
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
