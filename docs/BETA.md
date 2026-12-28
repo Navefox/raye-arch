@@ -16,17 +16,9 @@ everything that matters to you.
 
 ## Install it
 
-1. Download the image and the `.sha256` file next to it. Check that the download
-   is complete:
-
-   ```bash
-   sha256sum -c raye-arch-*.iso.sha256
-   ```
-
-   The `.sig` file is for those who also want to check who made it. The key is
-   `pkgbuilds/raye-keyring/raye.gpg` in this repository, with the fingerprint
-   `B108 9A2A 84E9 E90D DEC7  2D46 DCA3 DB4C 7CDF 0A04`.
-
+1. Download the image, `raye-arch-2026.12.26-x86_64.iso` (4.3 GB), from Raye's
+   website. That one file is all you need. The link comes here as soon as the
+   image is online.
 2. Write the image to the USB stick with a program for that, such as Fedora
    Media Writer or Rufus. Copying the file onto the stick is not enough.
 3. Start the PC from the stick. Pick "Try Raye Arch without installing" to look
@@ -36,9 +28,31 @@ everything that matters to you.
 
 If the screen stays black or looks broken, start again and pick "Safe graphics".
 
+## Check the download
+
+You can skip this. If the stick does not start or the installer stops, it shows
+whether the download is broken. Open a terminal in the folder with the image, on
+Windows the Command Prompt, and run this on Windows:
+
+```
+certutil -hashfile raye-arch-2026.12.26-x86_64.iso SHA256
+```
+
+or this on Linux:
+
+```
+sha256sum raye-arch-2026.12.26-x86_64.iso
+```
+
+It has to show this number. If yours is different, download the image again.
+
+```
+76a78f54c0ee3c7bd2b03bb040ad1d3d772f31b64a4bad83cd4ac30d65ea7508
+```
+
 ## What does not work yet
 
-- **Not tested on many real PCs.** Most tests so far ran in a virtual machine.
+- **Not tested on real PCs yet.** All tests so far ran in virtual machines.
   The drivers for NVIDIA cards and for some Broadcom Wi-Fi chips have been
   installed and loaded there, but have not run on the real hardware.
 - **No Secure Boot, and no PCs without UEFI.**
