@@ -28,9 +28,9 @@ configs, or patches from other Linux distributions.
 
 ## Trying it
 
-There is no official release yet. The beta is one image file from Raye's website.
-[docs/BETA.md](docs/BETA.md) says what it needs, how to install it, what does not
-work yet and how to tell us about problems.
+There is no official release yet. The beta is private for now: its testers get the
+image from the Raye Team. [docs/BETA.md](docs/BETA.md) tells them what it needs, how
+to install it, what does not work yet and how to tell us about problems.
 
 ## Contributing
 

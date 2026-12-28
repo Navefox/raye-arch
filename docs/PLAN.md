@@ -40,8 +40,10 @@ How it works:
 4. `tools/publish-packages.sh` uploads that folder to the "packages" release of
    this repository on GitHub, packages first and the list last. A second server
    is one more line in `raye-mirrorlist`.
-5. `tools/sign-image.sh` signs an image and writes its checksum. The image goes
-   on Raye's website as one file: it is over 4 GB, and GitHub takes up to 2 GB.
+5. `tools/sign-image.sh` signs an image and writes its checksum. The beta is
+   private for now, and its testers get the image from the Raye Team. Later the
+   image goes on Raye's website as one file: it is over 4 GB, and GitHub takes up
+   to 2 GB.
    [BETA.md](BETA.md) has the checksum, which changes with every image.
 6. `[raye]` is the first repository in `pacman.conf`, because some of its
    packages are Arch's with Raye's changes and have the same name. pacman then
@@ -179,9 +181,9 @@ processors only (x86-64-v3), which upstream has for those who ask for it.
 - **archiso profile.** Whether the profile may start from the example
   profile that ships with archiso (GPL-3.0-or-later, an upstream project),
   or must be written from nothing.
-- **Hosting.** The packages are on GitHub and the beta image goes on Raye's
-  website. The packages' address in `raye-mirrorlist` has to keep answering:
-  pacman updates nothing at all when one of its repositories is missing.
+- **Hosting.** The packages are on GitHub. The image goes on Raye's website when
+  the beta is public. The packages' address in `raye-mirrorlist` has to keep
+  answering: pacman updates nothing at all when one of its repositories is missing.
 
 ## 11. Known gaps in the packages
 

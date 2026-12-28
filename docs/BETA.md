@@ -16,9 +16,9 @@ everything that matters to you.
 
 ## Install it
 
-1. Download the image, `raye-arch-2026.12.26-x86_64.iso` (4.3 GB), from Raye's
-   website. That one file is all you need. The link comes here as soon as the
-   image is online.
+1. Get the image, `raye-arch-2026.12.26-x86_64.iso` (4.3 GB), from the Raye Team.
+   That one file is all you need. The beta is private for now, so please do not
+   pass the image or its link on.
 2. Write the image to the USB stick with a program for that, such as Fedora
    Media Writer or Rufus. Copying the file onto the stick is not enough.
 3. Start the PC from the stick. Pick "Try Raye Arch without installing" to look
