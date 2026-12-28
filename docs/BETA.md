@@ -28,6 +28,18 @@ everything that matters to you.
 
 If the screen stays black or looks broken, start again and pick "Safe graphics".
 
+## Drivers
+
+They all come with the image. There is nothing to download or set up:
+
+- **AMD graphics:** Radeon cards and the graphics in Ryzen processors.
+- **Intel graphics:** the graphics in Intel processors and Arc cards.
+- **NVIDIA graphics:** NVIDIA's own driver for GTX 16, RTX 20 and newer. Raye
+  Setup installs it when the PC has such a card. Older cards run with the open
+  driver of the kernel, which is slow in games.
+- **Wi-Fi, network and sound:** the common chips of Intel, AMD, Realtek, MediaTek,
+  Qualcomm and Broadcom.
+
 ## Check the download
 
 You can skip this. If the stick does not start or the installer stops, it shows
@@ -52,9 +64,9 @@ It has to show this number. If yours is different, download the image again.
 
 ## What does not work yet
 
-- **Not tested on real PCs yet.** All tests so far ran in virtual machines.
-  The drivers for NVIDIA cards and for some Broadcom Wi-Fi chips have been
-  installed and loaded there, but have not run on the real hardware.
+- **Not tested on real PCs yet.** All tests so far ran in virtual machines. The
+  drivers above are all in the image, but none of them has run on a real AMD,
+  Intel or NVIDIA card with Raye Arch yet.
 - **No Secure Boot, and no PCs without UEFI.**
 - **No disk encryption** in the installer.
 - **No "Reinstall and keep my files".** Installing again starts from empty.
