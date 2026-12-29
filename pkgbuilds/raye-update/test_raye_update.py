@@ -209,8 +209,10 @@ class Room(World):
         self.assertFalse(self.boot(180)("linux"))
 
     def test_a_driver_only_makes_the_image_again(self):
-        self.assertFalse(self.boot(20, vmlinuz_linux_raye=16, initramfs_linux_raye=144)("nvidia-utils"))
-        self.assertTrue(self.boot(19)("nvidia-utils"))
+        # A driver update can grow the initramfs; leave the same quarter-image
+        # margin as a kernel update before allowing its pacman hook to rebuild.
+        self.assertFalse(self.boot(56, vmlinuz_linux_raye=16, initramfs_linux_raye=144)("nvidia-utils"))
+        self.assertTrue(self.boot(55, vmlinuz_linux_raye=16, initramfs_linux_raye=144)("nvidia-utils"))
         self.assertFalse(self.boot(0)("editor"))
 
     def test_a_pc_that_starts_from_somewhere_else(self):

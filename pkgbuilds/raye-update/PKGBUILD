@@ -27,8 +27,8 @@ source=("$pkgname::git+https://github.com/Raye-Linux/update.git#commit=$_commit"
         'test_raye_update.py'
         'raye-update.hook')
 sha256sums=('SKIP'
-            '97e5dd3f5a0441ae67b318b634e21dd0f5a038c446a722e5d12f0b8aebaa45ff'
-            '8b07115558f545343b02cb2f87699f9d2493d620a8d0610a8872b8da9ed59841'
+            'bf9651d857b24253931a7ea5cba80284ec4a91e8afc8526c38bef22c889744db'
+            '6eb5e2d6965437e61ac2ca93902fa0c394ddf013f7a27d589c8b8b7b1bed9122'
             '6eca92cc3299f03e032adec879048108c2d1bfc570782b030ae3b217d3c6cfb4')
 
 pkgver() {

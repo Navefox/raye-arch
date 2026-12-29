@@ -245,11 +245,18 @@ def no_room_to_start(plan, firmware=None):
     if not images:
         return False                       # this PC starts from somewhere else
     need = up.BOOT_SPARE
+    rebuilt = set()
     for name in kernels:
+        rebuilt.update((f"initramfs-{name}.img", f"initramfs-{name}-fallback.img"))
         old = sum(sizes.get(n, 0) for n in
                   (f"vmlinuz-{name}", f"initramfs-{name}.img", f"initramfs-{name}-fallback.img"))
         need += old // 4 if old else max(sizes[n] for n in images) + max(
             (size for n, size in sizes.items() if n.startswith("vmlinuz-")), default=0)
+    if any(DRIVER.match(p["name"]) or BOOT_IMAGE.match(p["name"]) for p in plan or ()):
+        # Pacman hooks rebuild the existing images after driver or boot-image updates.
+        # Reserve their possible growth, except images already counted above.
+        need += sum(size // 4 for name, size in sizes.items()
+                    if name.startswith("initramfs-") and name not in rebuilt)
     free = up.free_bytes(up.BOOT_DIR)
     if free is None or free >= need:
         return False
