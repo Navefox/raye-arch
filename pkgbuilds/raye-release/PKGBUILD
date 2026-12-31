@@ -12,15 +12,15 @@
 
 pkgname=raye-release
 pkgver=4.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Names the system Raye Arch"
 arch=('any')
 url="https://github.com/Raye-Linux/raye-arch"
 license=('GPL-3.0-or-later')
 depends=('raye-theme')
 source=('os-release' 'lsb-release' 'raye-release.hook')
-sha256sums=('7aa2b3d85f34a8763a9ccca17b88ca6efc2604b68e0d242c21e45eba159e5371'
-            '642ae24d167297f8831f13b58d68edd27093a8f3655020da520db9db6d58b3b6'
+sha256sums=('df242dcf30127c2e09d48a77bbed8bba2625d7bf9a94c43c0f61f8af7db7b4a7'
+            '431c14a27b7dc83b61867269f26db2bde9984f465714742398c4f04ccaa2593e'
             '7ba3812c6d83686f70be670227cfc6bd7057844f4b115447a5cc656e3d43467b')
 
 check() {
