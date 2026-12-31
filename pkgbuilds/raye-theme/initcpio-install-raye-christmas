@@ -10,6 +10,13 @@ build() {
   [[ $(plymouth-set-default-theme) == raye ]] || return 0
   add_file /usr/lib/raye/raye-christmas /usr/bin/raye-christmas 755
 
+  # With systemd nothing can be written to /usr in the start-up image. These
+  # links lead nowhere until raye-christmas puts the picture into /run.
+  local _words
+  for _words in christmas holidays new-year; do
+    add_symlink "/usr/share/plymouth/themes/raye/hat-$_words.png" "/run/raye-christmas/hat-$_words.png"
+  done
+
   # The time zone as a rule (EST5EDT,M3.2.0,M11.1.0): the day is then the one
   # of this PC. A clock that is kept in local time needs none.
   if [[ -r /etc/localtime ]] && ! grep -qsx LOCAL /etc/adjtime; then

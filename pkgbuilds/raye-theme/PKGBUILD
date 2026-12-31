@@ -39,9 +39,9 @@ sha256sums=('SKIP'
             '16baddbe0fd09167924220bf3b05ad3daaf9640522f3ab695db9b7cb3ee7f0b2'
             '1de0b8df2ccd211c2fb64ff2cc365dd8b69cd9251750055139e47487861c298f'
             '0d6872a198a923e61cac7318bb4dd52c2f336e579bbf612ed62bdf9c3b6eafd6'
-            'f777fa506e515aad66bc7b1e33c8520a3907f9c88a5673cdaba94fb2165145a9'
+            'c40ef097c21541ab58c17ebfd4fa315da649dee55f106e602475e63f4b6fc387'
             'e7901d464e6ac420cfb74ff90a29967217686e7e496b2a55bf5d402048571fc8'
-            '083c8f6bc7a2f0396208333b7c9b1050ddfde472a7d81557c689d5d5a9b2b9f2')
+            '388a5e639b928332f02868e45018a55ae2cc8db47ccba875f47d4b6cb7847029')
 
 pkgver() {
   cd "$pkgbase"
@@ -61,6 +61,13 @@ prepare() {
   sed -i -E '/^( *"Description|Comment)/s/Raye([ -])Linux/Raye\1Arch/' "${_names[@]}"
   grep -q '"Description": "The Raye Arch desktop' "$pkgbase"/lookandfeel/org.raye.day.desktop/metadata.json
   if grep -E '^( *"Description|Comment).*Raye[ -]Linux' "${_names[@]}"; then return 1; fi
+
+  # The hat of the start screen goes into /run (initcpio-install-raye-christmas
+  # says why). As a copy: mkinitcpio would follow a link that is there when it
+  # makes the next image, and the hat would stay after the holidays.
+  sed 's|^ln -sf hat.png "$theme/hat-$words.png"$|hats=${RAYE_HAT_DIR:-/run/raye-christmas}\nmkdir -p "$hats" \&\& cp "$theme/hat.png" "$hats/hat-$words.png"|' \
+    "$pkgbase/initramfs/scripts/init-top/raye-christmas" > raye-christmas
+  grep -q 'cp "$theme/hat.png"' raye-christmas
 
   # The test of the start screen draws with Inter, whose faces are all in one
   # file on Arch.
@@ -216,7 +223,7 @@ package_raye-plymouth-theme() {
   # image by a hook for mkinitcpio, where upstream has initramfs-tools.
   install -Dm644 -t "$pkgdir/usr/share/plymouth/themes/raye" \
     shell/plasmoids/org.raye.start/contents/ui/christmasdates.js
-  install -Dm755 -t "$pkgdir/usr/lib/raye" initramfs/scripts/init-top/raye-christmas
+  install -Dm755 -t "$pkgdir/usr/lib/raye" "$srcdir/raye-christmas"
   install -Dm644 "$srcdir/initcpio-install-raye-christmas" \
     "$pkgdir/usr/lib/initcpio/install/raye-christmas"
   install -Dm644 "$srcdir/initcpio-hook-raye-christmas" \

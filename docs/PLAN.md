@@ -443,6 +443,8 @@ for virtio cards.
 
 Around Christmas the logo wears a hat. Upstream decides that in initramfs-tools;
 here `raye-christmas`, a hook for mkinitcpio, does it before Plymouth starts.
+With systemd the start-up image cannot be written to by then, so the picture goes
+to `/run`, where links in the theme lead.
 
 ### Restore points
 

@@ -29,9 +29,9 @@ pkgbase = raye-theme
 	sha256sums = 16baddbe0fd09167924220bf3b05ad3daaf9640522f3ab695db9b7cb3ee7f0b2
 	sha256sums = 1de0b8df2ccd211c2fb64ff2cc365dd8b69cd9251750055139e47487861c298f
 	sha256sums = 0d6872a198a923e61cac7318bb4dd52c2f336e579bbf612ed62bdf9c3b6eafd6
-	sha256sums = f777fa506e515aad66bc7b1e33c8520a3907f9c88a5673cdaba94fb2165145a9
+	sha256sums = c40ef097c21541ab58c17ebfd4fa315da649dee55f106e602475e63f4b6fc387
 	sha256sums = e7901d464e6ac420cfb74ff90a29967217686e7e496b2a55bf5d402048571fc8
-	sha256sums = 083c8f6bc7a2f0396208333b7c9b1050ddfde472a7d81557c689d5d5a9b2b9f2
+	sha256sums = 388a5e639b928332f02868e45018a55ae2cc8db47ccba875f47d4b6cb7847029
 
 pkgname = raye-theme
 	pkgdesc = Raye look for Plasma: Night and Day themes, colours, wallpapers and terminal schemes
