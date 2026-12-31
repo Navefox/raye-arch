@@ -16,7 +16,7 @@
 # this package does not have.
 
 pkgname=raye-wine
-pkgver=11.22.1.raye10.r61.gd6f60fa
+pkgver=11.22.1.raye10.r63.ge3e4961
 pkgrel=1
 pkgdesc="Raye's layer for Windows programs, kept apart in /opt/raye-wine"
 arch=('x86_64')
@@ -54,7 +54,7 @@ optdepends=('gst-plugins-bad: H.264 video in Windows programs'
 # The Windows side does not take link-time optimization, and makepkg's strip
 # for Windows files would wipe the mark Wine knows its own DLLs by.
 options=('!lto' '!debug' '!pestrip')
-_commit=d6f60fa4e516ddb0569f446e2aab056cbf67ca5c
+_commit=e3e49611d598abb876c2ccffa5737265ff5c45fe
 _wine=11.22
 _dxvk=3.1.1
 _vkd3d=3.1

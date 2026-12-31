@@ -1,6 +1,6 @@
 pkgbase = raye-settings
 	pkgdesc = Raye Settings: the settings app of the Raye desktop
-	pkgver = 2.0.r382.g7ab074d
+	pkgver = 4.0.r422.g5dc7302
 	pkgrel = 1
 	url = https://github.com/Raye-Linux/settings
 	install = raye-settings.install
@@ -37,7 +37,7 @@ pkgbase = raye-settings
 	depends = raye-style
 	depends = solid
 	optdepends = raye-account: sign in to a Raye account and sync settings
-	source = raye-settings::git+https://github.com/Raye-Linux/settings.git#commit=7ab074d27f87740f61d3ef42fa4630635c03858c
+	source = raye-settings::git+https://github.com/Raye-Linux/settings.git#commit=5dc730254a1f6f007619d69926f4d2d1c2c9d1ea
 	source = arch.patch
 	source = raye-settings-commands
 	source = raye-settings-commands.hook
@@ -50,7 +50,7 @@ pkgbase = raye-settings
 	source = test-update-history.cpp
 	source = test_raye_repair.py
 	sha256sums = SKIP
-	sha256sums = 9580b55526b6419c540cd606848db5dc8a3b8544195631aed06c3b7ade15ea2b
+	sha256sums = 6c41e4a4f8d6b12e2ee1a0b13e14b9427209363cafab4690a1587e2f1b21fa50
 	sha256sums = b7f138d4f41d8f70359effb97c914df91deb78c3be400726f739f85d59d10775
 	sha256sums = cb8f0d0fbc07f476493dc671bd51c7667ce2532977ae952b8cbc655ab96d3ad9
 	sha256sums = 3d90d426a741d75ed07558391cbe5699571b3aa9d361636be5312a4f32431020

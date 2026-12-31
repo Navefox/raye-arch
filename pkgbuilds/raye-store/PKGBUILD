@@ -12,7 +12,7 @@
 
 pkgbase=raye-store
 pkgname=('raye-store' 'raye-windows-ui')
-pkgver=2.1.0.dev11.r148.g8c97100
+pkgver=2.1.6.dev1.r175.g0126bc7
 pkgrel=1
 arch=('x86_64')
 url="https://github.com/Raye-Linux/store"
@@ -21,11 +21,11 @@ makedepends=('appstream' 'appstream-qt' 'cmake' 'extra-cmake-modules' 'flatpak' 
              'kcoreaddons' 'kdbusaddons' 'ki18n' 'kirigami' 'kirigami-addons' 'knotifications'
              'kwindowsystem' 'ninja' 'packagekit-qt6' 'python' 'qt6-base' 'qt6-declarative')
 checkdepends=('desktop-file-utils' 'raye-style')
-_commit=8c97100a2d4804be51032a88c374e29e2373bd9a
+_commit=0126bc7139c32e8e2c26c1970f308fe404152cc7
 source=("$pkgbase::git+https://github.com/Raye-Linux/store.git#commit=$_commit"
         'arch.patch')
 sha256sums=('SKIP'
-            '597da23a7f1f2c6edae77fc3a6f903c29f361ab3998783b3b434fdc4a15af6cf')
+            '744399ef33988a63eb563650fe36c796f58d4259e4ec7ba80fb51ff692df502a')
 
 pkgver() {
   cd "$pkgbase"

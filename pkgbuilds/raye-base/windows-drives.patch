@@ -1,0 +1,33 @@
+--- a/release/windowsdrives/50-raye-windows-drives.rules
++++ b/release/windowsdrives/50-raye-windows-drives.rules
+@@ -5,7 +5,7 @@
+ polkit.addRule(function (action, subject) {
+     if (action.id != "org.freedesktop.udisks2.filesystem-mount-system")
+         return polkit.Result.NOT_HANDLED;
+-    if (!subject.local || !subject.active || !subject.isInGroup("sudo"))
++    if (!subject.local || !subject.active || !subject.isInGroup("wheel"))
+         return polkit.Result.NOT_HANDLED;
+     var uuid = action.lookup("id.uuid"), part = action.lookup("partition.uuid");
+     if (action.lookup("id.type") != "ntfs" ||
+--- a/release/windowsdrives/raye-windows-drives
++++ b/release/windowsdrives/raye-windows-drives
+@@ -31,7 +31,7 @@ SEEN = Path(os.environ.get("RAYE_DRIVES_SEEN", "/run/raye/windows-drives-open.js
+ MOUNTINFO = os.environ.get("RAYE_DRIVES_MOUNTINFO", "/proc/self/mountinfo")
+ MEDIA = os.environ.get("RAYE_DRIVES_MEDIA", "/run/media")
+ DISK = Path(os.environ.get("RAYE_DRIVES_DISK", "/dev/disk"))
+-ADMINS = "sudo"
++ADMINS = "wheel"
+ # "Basic data" of a GPT disk, and NTFS on an old (MBR) one. Recovery, EFI
+ # and reserved partitions have types of their own.
+ DATA_TYPES = {"ebd0a0a2-b9e5-4433-87c0-68b6b72699c7", "0x7", "0x07"}
+--- a/release/windowsdrives/tests/test_windows_drives.py
++++ b/release/windowsdrives/tests/test_windows_drives.py
+@@ -224,7 +224,7 @@ global.polkit = { addRule: f => rule = f, Result: { YES: "yes", NOT_HANDLED: "pa
+   spawn: a => { if (!%s || a[3] !== "%s" || a[4] !== "/var/lib/raye/windows-drives/ana") throw 1; } };
+ require("vm").runInThisContext(require("fs").readFileSync("%s", "utf8"));
+ console.log(rule({ id: c.id, lookup: k => c[k] },
+-  { local: c.local, active: c.active, user: c.user, isInGroup: g => g === "sudo" && c.sudo }));""" % (
++  { local: c.local, active: c.active, user: c.user, isInGroup: g => g === "wheel" && c.sudo }));""" % (
+             json.dumps(case), json.dumps(known), LINE, HERE / "50-raye-windows-drives.rules")
+         return subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout.strip()
+ 

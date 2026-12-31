@@ -6,7 +6,7 @@
 # upstream theme repository.
 
 pkgname=raye-polkit-agent
-pkgver=1.1.0.dev18.r452.g42944af
+pkgver=1.1.1.r479.g5f6da0a
 pkgrel=1
 pkgdesc="Raye password prompt for administrator actions"
 arch=('x86_64')
@@ -16,7 +16,7 @@ license=('GPL-3.0-or-later')
 depends=('glib2' 'glibc' 'inter-font' 'layer-shell-qt' 'libstdc++' 'polkit' 'qt6-base'
          'qt6-declarative' 'raye-packages' 'raye-shell')
 makedepends=('cmake' 'git' 'ninja')
-_commit=42944af84478d54ce98e6e859162ed450ec9d0b8
+_commit=5f6da0ac44978169712c27b34c8c40d09c288802
 source=("raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=$_commit"
         'arch.patch')
 sha256sums=('SKIP'

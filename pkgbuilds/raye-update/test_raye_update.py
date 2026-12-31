@@ -123,6 +123,31 @@ class HoldBack(World):
         self.assertEqual(self.plan(), ([], {"library"}, ""))
 
 
+class Lists(World):
+    def test_the_lists_as_they_are(self):
+        self.have("one", "1-1")
+        self.offer("one", "2-1")
+        update = self.publish()
+        update.busy = lambda paths=None: False
+        update._read_lists = lambda *a: self.fail("read again")
+        pending, broken, said = update.up.list_updates(refresh=False)
+        self.assertEqual(([p["name"] for p in pending], broken, said), (["one"], None, ""))
+
+
+class NewRelease(World):
+    """Upstream lets PCs with Raye 3 wait for the midnight Raye 4.0 opens."""
+
+    def test_nobody_waits_here(self):
+        update = self.publish()
+        with open(self.dir + "/os-release", "w") as f:
+            f.write('VERSION_ID="3.0"\n')
+        update.up.OS_RELEASE, update.up.NEXT_DIR = self.dir + "/os-release", self.dir + "/release"
+        state = update.up.load()
+        state.pending = [{"name": "raye-base", "from": "1-1", "to": "2-1", "origin": "Raye:4.0/stable"}]
+        self.assertFalse(update.up.offers_next(state) or update.up.next_held(state) or update.up.take_next(state))
+        self.assertEqual(update.up.prepare_next(), 0)
+
+
 class CutShort(World):
     def cut(self):
         self.have("one", "1-1")

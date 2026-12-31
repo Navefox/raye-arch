@@ -1,6 +1,6 @@
 pkgbase = raye-apps
 	pkgdesc = Raye's small desktop apps
-	pkgver = 1.1.0.dev4.r97.g945cf25
+	pkgver = 1.1.1.dev1.r122.gab5471d
 	pkgrel = 1
 	url = https://github.com/Raye-Linux/apps
 	arch = x86_64
@@ -39,7 +39,7 @@ pkgbase = raye-apps
 	depends = sane
 	depends = wayland
 	depends = xdg-desktop-portal-kde
-	source = raye-apps::git+https://github.com/Raye-Linux/apps.git#commit=945cf25935212f3af4f628a9974c46ea944f6d4e
+	source = raye-apps::git+https://github.com/Raye-Linux/apps.git#commit=ab5471d0c2abddce13d94fafc2d218ede8318e2d
 	source = arch.patch
 	source = raye-app-names.hook
 	sha256sums = SKIP

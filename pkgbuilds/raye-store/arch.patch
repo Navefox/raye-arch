@@ -6,9 +6,9 @@
  
 +#include "packagetool.h"
  #include "catalog.h"
+ #include "language.h"
  #include "alternatives.h"
- #include "windowsprograms.h"
-@@ -548,7 +549,7 @@
+@@ -543,7 +544,7 @@ QHash<QString, QString> launcherPackagesNow(const QList<SystemLauncher> &launche
      if (files.isEmpty())
          return found;
      QProcess dpkg;
@@ -17,7 +17,7 @@
      dpkg.waitForFinished(20000);
      found.insert(parseLauncherPackages(dpkg.readAllStandardOutput()));
      return found;
-@@ -563,7 +564,7 @@
+@@ -558,7 +559,7 @@ void readInstalledNow(InstalledNow &now)
      for (const QString &line : QString::fromUtf8(flatpak.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts))
          found.insert(QStringLiteral("app/") + line.trimmed());
      QProcess dpkg;
@@ -26,7 +26,7 @@
                 {QStringLiteral("-W"),
                  QStringLiteral("-f=${Package}\\t${db:Status-Abbrev}\\t${Pre-Depends}\\t${Depends}\\t${Recommends}\\t${Provides}\\n")});
      dpkg.waitForFinished(20000);
-@@ -1718,8 +1719,8 @@
+@@ -1732,8 +1733,8 @@ void Catalog::findSystemCopies()
  
  QStringList Catalog::defaultWatchFiles()
  {
@@ -47,7 +47,7 @@
  #include "installer.h"
  #include "stdioguard.h"
  #include "uninstallcommand.h"
-@@ -201,12 +202,12 @@
+@@ -202,12 +203,12 @@ QString Installer::protectedPackageRemoved(const QString &aptSimulateOutput)
          QStringLiteral("raye-files"),        QStringLiteral("raye-first-run"),
          QStringLiteral("raye-polkit-agent"), QStringLiteral("raye-account"),
          QStringLiteral("plasma-desktop"),    QStringLiteral("plasma-workspace"),
@@ -65,7 +65,7 @@
      };
      // `apt-get --simulate remove <pkg>` prints lines like: "Remv raye-desktop [1.0.13]"
      static const QRegularExpression remvRe(QStringLiteral("^Remv\\s+([^\\s:]+)"));
-@@ -628,7 +629,7 @@
+@@ -629,7 +630,7 @@ Installer::Presence Installer::presence(const JobSpec &job, int timeoutMs)
      if (flatpak)
          list.start(QStringLiteral("flatpak"), {QStringLiteral("list"), QStringLiteral("--app"), QStringLiteral("--columns=ref")});
      else
@@ -74,7 +74,7 @@
      if (!list.waitForStarted(timeoutMs))
          return Unknown;
      if (!list.waitForFinished(timeoutMs)) {
-@@ -1725,7 +1726,7 @@
+@@ -1732,7 +1733,7 @@ public:
          // Raye or desktop system packages ("kaboom" protection).
          if (job.action == QLatin1String("remove") && job.source == QLatin1String("apt")) {
              QProcess sim;
@@ -83,7 +83,7 @@
              if (sim.waitForFinished(15000)) {
                  const QString hit = Installer::protectedPackageRemoved(QString::fromUtf8(sim.readAllStandardOutput()));
                  if (!hit.isEmpty()) {
---- a/src/packagetool.h
+--- /dev/null
 +++ b/src/packagetool.h
 @@ -0,0 +1,13 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
@@ -109,7 +109,7 @@
  
  #include <KLocalizedString>
  #include <QIODevice>
-@@ -45,7 +46,7 @@
+@@ -45,7 +46,7 @@ UninstallTarget resolveUninstallTarget(const QString &argument)
          refs.append(QStringLiteral("app/") + line.trimmed());
      return resolveUninstallTarget(argument, refs, [](const QString &desktopFile) {
          QProcess owner;

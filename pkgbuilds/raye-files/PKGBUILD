@@ -13,7 +13,7 @@
 # minor version.
 
 pkgname=raye-files
-pkgver=25.12.3.raye30.dev12.r123.ga8069a2
+pkgver=25.12.3.raye30.1.r130.gb16edde
 pkgrel=1
 pkgdesc="Raye Explorer: the file manager of the Raye desktop"
 arch=('x86_64')
@@ -50,7 +50,7 @@ conflicts=('dolphin')
 backup=('etc/xdg/dolphinrc'
         'etc/xdg/kded_device_automounterrc'
         'etc/xdg/xdg-desktop-portal/portals.conf')
-_commit=a8069a230abc2783320e537e4754b00e2b1806a8
+_commit=b16edde6ed42cae42daca586d82869a71c94ba68
 source=("$pkgname::git+https://github.com/Raye-Linux/files.git#commit=$_commit"
         'DolphinVcsConfig.cmake')
 sha256sums=('SKIP'

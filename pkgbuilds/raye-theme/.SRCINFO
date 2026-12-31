@@ -1,5 +1,5 @@
 pkgbase = raye-theme
-	pkgver = 1.1.0.dev18.r452.g42944af
+	pkgver = 1.1.1.r479.g5f6da0a
 	pkgrel = 1
 	url = https://github.com/Raye-Linux/theme
 	arch = any
@@ -14,7 +14,7 @@ pkgbase = raye-theme
 	makedepends = python
 	makedepends = python-pillow
 	options = !strip
-	source = raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=42944af84478d54ce98e6e859162ed450ec9d0b8
+	source = raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=5f6da0ac44978169712c27b34c8c40d09c288802
 	source = raye-desktop::git+https://github.com/Raye-Linux/desktop.git#commit=9e00a3347b88a107709feffb27877224fee89e27
 	source = Poppins-Bold.ttf::https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/poppins/Poppins-Bold.ttf
 	source = arch-wordmark.py

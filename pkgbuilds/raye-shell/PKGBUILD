@@ -15,7 +15,7 @@
 # taskbar button still shows that the app is starting.
 
 pkgname=raye-shell
-pkgver=1.1.0.dev18.r452.g42944af
+pkgver=1.1.1.r479.g5f6da0a
 pkgrel=1
 pkgdesc="Raye taskbar, Start menu, quick settings and lock screen for Plasma"
 arch=('x86_64')
@@ -36,7 +36,7 @@ makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja' 'plasma-wayland-protoco
              'vulkan-headers')
 checkdepends=('plasma-desktop')
 install=raye-shell.install
-_commit=42944af84478d54ce98e6e859162ed450ec9d0b8
+_commit=5f6da0ac44978169712c27b34c8c40d09c288802
 source=("raye-theme::git+https://github.com/Raye-Linux/theme.git#commit=$_commit"
         'raye-stock-files'
         'raye-stock-files.hook'
@@ -48,7 +48,7 @@ sha256sums=('SKIP'
             '0f5cd6b5af6c6c59ed10c0cb88f2bd6e2fd49349673522ddc59885d0c410b09e'
             '23358f8bb356fd8a6bce23337ba69add15e6234e8e7fa4537d350e17b0c67c5e'
             '9ea8a7d5e869289b4c47e4d45c74cfdc7ae62513961149c9fe88b829337184de'
-            '9dc00aaaac3c08332e468317b0972df04f596e316564510059636936932ae246')
+            'ad60ea50d905cb05b3aa741844ef1fc735f1f5475d8fab4e7a3bb2bab71a5760')
 
 pkgver() {
   cd raye-theme

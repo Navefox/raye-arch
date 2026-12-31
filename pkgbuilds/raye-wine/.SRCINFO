@@ -1,6 +1,6 @@
 pkgbase = raye-wine
 	pkgdesc = Raye's layer for Windows programs, kept apart in /opt/raye-wine
-	pkgver = 11.22.1.raye10.r61.gd6f60fa
+	pkgver = 11.22.1.raye10.r63.ge3e4961
 	pkgrel = 1
 	url = https://github.com/Raye-Linux/wine
 	arch = x86_64
@@ -82,7 +82,7 @@ pkgbase = raye-wine
 	options = !lto
 	options = !debug
 	options = !pestrip
-	source = raye-wine::git+https://github.com/Raye-Linux/wine.git#commit=d6f60fa4e516ddb0569f446e2aab056cbf67ca5c
+	source = raye-wine::git+https://github.com/Raye-Linux/wine.git#commit=e3e49611d598abb876c2ccffa5737265ff5c45fe
 	source = https://dl.winehq.org/wine/source/11.x/wine-11.22.tar.xz
 	source = https://dl.winehq.org/wine/source/11.x/wine-11.22.tar.xz.sign
 	source = dxvk-3.1.1::git+https://github.com/doitsujin/dxvk.git#commit=b1a1c99ab52b687cf950d62c88bc2fa316b41663

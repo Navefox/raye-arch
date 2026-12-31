@@ -11,7 +11,7 @@
 
 pkgbase=raye-first-run
 pkgname=('raye-setup-qml' 'raye-first-run')
-pkgver=4.0.0.dev6.r154.g1ca98ec
+pkgver=4.0.2.r182.g70d876b
 pkgrel=1
 arch=('x86_64')
 url="https://github.com/Raye-Linux/installer"
@@ -19,7 +19,7 @@ license=('GPL-3.0-or-later')
 makedepends=('cmake' 'git' 'ninja' 'qt6-base' 'qt6-declarative')
 # The tests measure the pages with the font they are made for.
 checkdepends=('desktop-file-utils' 'inter-font' 'python-pytest' 'raye-style')
-_commit=1ca98ec05b0027f4a3ca7790e4ba4569519828eb
+_commit=70d876be7322c5ae5f96e1c6578a1b538ebd7b33
 source=("$pkgbase::git+https://github.com/Raye-Linux/installer.git#commit=$_commit"
         'live-session.patch')
 sha256sums=('SKIP'

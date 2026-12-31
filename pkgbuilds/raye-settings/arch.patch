@@ -383,7 +383,7 @@
  
  #include <QProcess>
  #include <QRegularExpression>
-@@ -54,7 +55,7 @@ DriverUpdates::DriverUpdates(QObject *parent)
+@@ -66,7 +67,7 @@ DriverUpdates::DriverUpdates(QObject *parent)
  
  bool DriverUpdates::supported() const
  {
@@ -392,7 +392,7 @@
  }
  
  QList<DriverEntry> DriverUpdates::parseDevices(const QString &output)
-@@ -162,6 +163,10 @@ QStringList DriverUpdates::packagesOf(const DriverEntry &entry)
+@@ -174,6 +175,10 @@ QStringList DriverUpdates::packagesOf(const DriverEntry &entry)
      // laptop with two graphics chips
      if (isNvidia(entry.package))
          packages << QStringLiteral("nvidia-settings") << QStringLiteral("nvidia-prime");
@@ -403,7 +403,7 @@
      return packages;
  }
  
-@@ -213,6 +218,9 @@ QList<DriverEntry> DriverUpdates::offered(const QList<DriverEntry> &all, const Q
+@@ -281,6 +286,9 @@ QList<DriverEntry> DriverUpdates::offered(const QList<DriverEntry> &all, const Q
          }
          if (isNvidia(e.package) && installed.contains(e.package))
              nvidiaIn = true;
@@ -413,7 +413,7 @@
      }
  
      QList<DriverEntry> out;
-@@ -294,12 +302,12 @@ void DriverUpdates::refresh()
+@@ -362,12 +370,12 @@ void DriverUpdates::refresh()
      Q_EMIT checkingChanged();
      // ubuntu-drivers reads the apt cache: a few seconds, so out of the UI
      // thread, and the two lists one after the other
@@ -428,7 +428,7 @@
          m_process = list;
          connect(list, &QProcess::finished, this, [this, list, devicesOut] {
              listed(devicesOut, QString::fromUtf8(list->readAllStandardOutput()));
-@@ -341,12 +349,12 @@ void DriverUpdates::readInstalled()
+@@ -409,12 +417,12 @@ void DriverUpdates::readInstalled()
          Q_EMIT checkingChanged();
          return;
      }
@@ -443,6 +443,27 @@
                                  {QStringLiteral("pkgnames"), QStringLiteral("linux-modules-nvidia-")});
          connect(names, &QProcess::finished, this, [this, names, installed] {
              const QStringList available = QString::fromUtf8(names->readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+@@ -513,8 +521,10 @@ void DriverUpdates::run(const DriverEntry &entry, bool installing)
+     m_waits = 0;
+     Q_EMIT busyChanged();
+     // `entry` belongs to the list, which can change while this runs
++    // The lists stay as they are here: on Arch new ones belong to an update of
++    // the whole system, which is Raye Update's.
+     if (installing)
+-        refreshLists(DriverEntry(entry));
++        plan(DriverEntry(entry));
+     else
+         findParts(DriverEntry(entry));
+ }
+@@ -525,7 +535,7 @@ void DriverUpdates::findParts(const DriverEntry &entry)
+         resolve(packagesOf(entry), false);
+         return;
+     }
+-    QProcess *query = start(this, QStringLiteral("dpkg-query"),
++    QProcess *query = start(this, packageTool("dpkg-query"),
+                             {QStringLiteral("-W"), QStringLiteral("-f"), QStringLiteral("${Package} ${db:Status-Abbrev}\\n"),
+                              QStringLiteral("*nvidia*")});
+     m_process = query;
 --- a/src/backends/fingerprint.h
 +++ b/src/backends/fingerprint.h
 @@ -70,6 +70,6 @@ private:

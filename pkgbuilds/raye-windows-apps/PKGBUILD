@@ -13,7 +13,7 @@
 # delete the menu entries of programs a person installed with plain Wine).
 
 pkgname=raye-windows-apps
-pkgver=1.1.0.dev17.r505.g04a1ebc
+pkgver=1.1.1.1.r527.g5a781b3
 pkgrel=1
 pkgdesc="Open Windows programs with a double click, each in its own space"
 arch=('any')
@@ -33,7 +33,7 @@ optdepends=('kio-extras: show the icon of .exe files in the file manager'
             'raye-tuning: Game Mode for Windows games'
             'udisks2: open the disk a program was installed on')
 backup=('etc/xdg/mimeapps.list')
-_commit=04a1ebc1a7efd6d0aa3ba00445a98b20f0e48f3d
+_commit=5a781b3b5ff1fb2a0c1f6c4bea3dadc8a81a4f2f
 source=("raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=$_commit")
 sha256sums=('SKIP')
 

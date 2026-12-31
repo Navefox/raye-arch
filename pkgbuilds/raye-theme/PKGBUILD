@@ -10,7 +10,7 @@ pkgbase=raye-theme
 pkgname=('raye-theme' 'raye-icon-theme' 'raye-cursor-theme' 'raye-sound-theme'
          'raye-sddm-theme' 'raye-plymouth-theme' 'raye-grub-theme'
          'raye-desktop-defaults')
-pkgver=1.1.0.dev18.r452.g42944af
+pkgver=1.1.1.r479.g5f6da0a
 pkgrel=1
 arch=('any')
 url="https://github.com/Raye-Linux/theme"
@@ -19,7 +19,7 @@ makedepends=('fontconfig' 'git' 'grub' 'inter-font' 'python' 'python-pillow')
 checkdepends=('kconfig' 'python-numpy' 'python-pytest')
 # Pictures, sounds and scripts: there is no program to strip.
 options=('!strip')
-_commit=42944af84478d54ce98e6e859162ed450ec9d0b8
+_commit=5f6da0ac44978169712c27b34c8c40d09c288802
 # Raye's default taskbar layout lives in its patches to Plasma.
 _desktop_commit=9e00a3347b88a107709feffb27877224fee89e27
 # The typeface of the boot screen's wordmark, from Google Fonts.
@@ -165,6 +165,7 @@ package_raye-cursor-theme() {
 
 package_raye-sound-theme() {
   pkgdesc="Raye sounds, a set for each look"
+  # Made by elivr6560: each set has the CREDITS file that says so with it.
   # The index.theme files inherit from the freedesktop sound theme.
   depends=('sound-theme-freedesktop')
 

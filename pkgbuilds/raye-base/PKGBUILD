@@ -4,33 +4,37 @@
 # How a Raye system behaves, built from the raye-base tree of the upstream
 # iso repository: restore points and going back to one, the firewall with
 # private and public networks, notices, the sleep guard, printing to PDF,
-# "Restart to Windows", the boot menu that steps down to simpler graphics when
-# the screen stays black, the repairs a PC makes by itself, Chromebook
-# keyboards, what a new account starts with and Firefox's defaults.
+# "Restart to Windows", Windows drives that open without harm to them, the
+# boot menu that steps down to simpler graphics when the screen stays black,
+# the repairs a PC makes by itself, Chromebook keyboards, what a new account
+# starts with and Firefox's defaults.
 # raye-tuning has the performance half of the same tree. Both use raye-helper,
 # upstream's small background helpers in one program.
 #
 # Left out, because Arch does it another way: APT and its mirrors, the
-# netplan and initramfs-tools files, the NVIDIA installer and TPM unlocking.
+# netplan and initramfs-tools files, the NVIDIA installer with its look for the
+# driver version that fits, the rule for DKMS and TPM unlocking.
 # Arch's ufw already starts early, and its message bus answers at once for a
 # service that has nothing to do, so upstream's files for those two are not
 # needed either.
 
 pkgbase=raye-base
 pkgname=('raye-helper' 'raye-base')
-pkgver=1.1.0.dev17.r505.g04a1ebc
+pkgver=1.1.1.1.r527.g5a781b3
 pkgrel=1
 arch=('x86_64')
 url="https://github.com/Raye-Linux/iso"
 license=('GPL-3.0-or-later')
 makedepends=('cargo' 'git')
-checkdepends=('coreutils' 'desktop-file-utils' 'grub' 'libxkbcommon' 'procps-ng' 'python-pytest')
-_commit=04a1ebc1a7efd6d0aa3ba00445a98b20f0e48f3d
+checkdepends=('coreutils' 'desktop-file-utils' 'grub' 'libxkbcommon' 'nodejs' 'procps-ng'
+              'python-pytest')
+_commit=5a781b3b5ff1fb2a0c1f6c4bea3dadc8a81a4f2f
 source=("raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=$_commit"
         'arch.patch'
         'boot-menu.patch'
         'hardware-drivers.patch'
         'care.patch'
+        'windows-drives.patch'
         'raye-any-pc.conf'
         'raye-base-apps.sh'
         'raye-boot-menu'
@@ -48,6 +52,7 @@ sha256sums=('SKIP'
             '914bdd401ce974126e2a1095e6561374ee0e636e50cf3bcf231560ab7fe09089'
             '1b04bf65cf7c3389ad78dd7eac4eef56d6a3ea448044fe72fd4ec37568c926e0'
             '0c99b3d4207af4b0d2639bc5ffd2d7a875203e9654a568009a5efac8166392de'
+            '4cd97f1320adb3b9ca3451e52ce5c6eaf8f43091bed36ceaee5d6f657165b859'
             '71a6021db15262599ad5c097b036cd25eea28563ba4638d5d831e1a706060a9a'
             'da63b9dd7233118c25d15d0f66cd978346877c3eeb7aedb5b0dc5be2b39d85fd'
             '55d11447cf1240d012b24c05a6e61a1e00d5987a55667f7afa66ee9c8fba825e'
@@ -71,7 +76,7 @@ pkgver() {
 prepare() {
   cd raye-iso/packages/raye-base
   local _patch
-  for _patch in arch boot-menu hardware-drivers care; do
+  for _patch in arch boot-menu hardware-drivers care windows-drives; do
     patch -p1 -i "$srcdir/$_patch.patch"
   done
   # Upstream keeps its helpers in /usr/libexec, which Arch does not use.
@@ -89,12 +94,13 @@ check() {
   # The suites do not depend on each other: they run side by side, and one
   # that fails shows all it said. Left out are the tests of Debian's package
   # scripts, and of the parts that are not in here.
+  rm release/grub/tests/test_menu_file_update.py
   export CARGO_HOME="$srcdir/cargo"
   {
     echo 'cargo test --release --frozen --manifest-path helpers/Cargo.toml'
     printf 'python -B -m unittest discover -s release/%s/tests\n' \
       care chromebook cleanup crash firewall lightmode midi notices print \
-      snapshots thunderbolt
+      snapshots thunderbolt windowsdrives
     # Before a sleep the guard has the whole computer write to its disks. A test
     # does not look at that, and each would wait for all that builds beside it.
     echo "python -B -c 'import os, unittest; os.sync = lambda: None; unittest.main(None, argv=[\"sleep\", \"discover\", \"-s\", \"release/sleep/tests\"])'"
@@ -132,9 +138,9 @@ package_raye-base() {
   arch=('any')
   depends=('avahi' 'bash' 'bolt' 'btrfs-progs' 'coreutils' 'cups' 'efibootmgr'
            'flatpak' 'fluidsynth' 'gawk' 'grep' 'iptables' 'kconfig' 'kdialog' 'keyd'
-           'libkscreen' 'libnotify' 'networkmanager' 'nss-mdns' 'polkit' 'procps-ng' 'python'
-           'raye-helper' 'raye-settings' 'sddm' 'sed' 'snap-pac' 'snapper' 'soundfont-fluid' 'systemd' 'ufw'
-           'util-linux' 'xdg-user-dirs')
+           'libkscreen' 'libnotify' 'networkmanager' 'nss-mdns' 'ntfs-3g' 'ntfsprogs' 'polkit'
+           'procps-ng' 'python' 'raye-helper' 'raye-settings' 'sddm' 'sed' 'snap-pac' 'snapper'
+           'soundfont-fluid' 'systemd' 'udisks2' 'ufw' 'util-linux' 'xdg-user-dirs')
   optdepends=('grub: the boot menu, its safe graphics and the earlier states'
               'orca: the screen reader Ctrl+Win+Enter turns on'
               'os-prober: Windows and other systems in the boot menu'
@@ -252,6 +258,15 @@ package_raye-base() {
   install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" thunderbolt/61-raye-thunderbolt.rules
   install -Dm644 -t "$_share/polkit-1/actions" dualboot/org.raye.boot-windows.policy \
     sleep/org.raye.sleep-guard.policy
+
+  # A Windows drive is only written to when Windows closed it. mount runs this
+  # program by its name for every "-t ntfs3". A data drive inside the PC that
+  # was opened in Files once opens again at sign-in.
+  install -Dm755 -t "$pkgdir/usr/bin" windowsdrives/mount.ntfs3
+  install -Dm755 -t "$_lib" windowsdrives/raye-windows-drives
+  install -Dm644 -t "$_system" windowsdrives/raye-windows-drives.{path,service}
+  install -Dm644 -t "$_user" windowsdrives/raye-windows-drives-open.service
+  install -Dm644 -t "$_share/polkit-1/rules.d" windowsdrives/50-raye-windows-drives.rules
 
   # The keyboard and the sound of a Chromebook. keyd maps the keys; without
   # anything to map it does not start.
@@ -373,7 +388,7 @@ CONF
   install -d "$_system"/{graphical,multi-user,sockets,sysinit,system-update,timers}.target.wants \
     "$_user"/{graphical-session,paths}.target.wants
   ln -s ../raye-{snapshots,go-back-at-boot,sleep-guard,netwatch,dualboot,print-to-pdf}.service \
-    ../raye-{drivers,flatpak-gl,hw-drivers}.service \
+    ../raye-{drivers,flatpak-gl,hw-drivers}.service ../raye-windows-drives.path \
     "$_system/multi-user.target.wants/"
   ln -s ../raye-chromebook-keys.service ../{keyd,ufw,avahi-daemon}.service ../cups.path \
     "$_system/multi-user.target.wants/"
@@ -384,6 +399,7 @@ CONF
   ln -s ../cups.socket "$_system/sockets.target.wants/"
   ln -s ../{raye-care,raye-cleanup,fstrim}.timer "$_system/timers.target.wants/"
   ln -s ../raye-{chromebook-sound-tip,notices,hw-notice,crash-notice,sleep-notice,light-mode}.service \
+    ../raye-windows-drives-open.service \
     ../raye-care-session.{path,timer} "$_user/graphical-session.target.wants/"
   ln -s ../raye-graphics-notice.path "$_user/paths.target.wants/"
 

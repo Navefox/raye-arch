@@ -1,8 +1,8 @@
 diff --git a/etc/calamares/branding/raye/pages/Disk.qml b/etc/calamares/branding/raye/pages/Disk.qml
-index 492e60a..3b957b7 100644
+index bd3170d..aba8c1e 100644
 --- a/etc/calamares/branding/raye/pages/Disk.qml
 +++ b/etc/calamares/branding/raye/pages/Disk.qml
-@@ -429,7 +429,9 @@ RayeFrame {
+@@ -468,7 +468,9 @@ RayeFrame {
                  id: encrypt
                  objectName: "encrypt"
                  Layout.topMargin: 4
@@ -14,10 +14,10 @@ index 492e60a..3b957b7 100644
                  Accessible.description: page.keyboardNeeded ? S.t(page.lang, "diskKeyboardLine") : ""
                  onToggled: { page.save(); if (checked) pass.forceActiveFocus() }
 diff --git a/etc/calamares/branding/raye/strings.js b/etc/calamares/branding/raye/strings.js
-index d4a6483..55714cd 100644
+index 2c7ea7a..423cf02 100644
 --- a/etc/calamares/branding/raye/strings.js
 +++ b/etc/calamares/branding/raye/strings.js
-@@ -3645,15 +3645,15 @@ function savedLogText(lang, state) {
+@@ -3703,15 +3703,15 @@ function savedLogText(lang, state) {
  //                      so installFinish is tried before both. Sorting the
  //                      rules by the display order would put the end of the
  //                      install back at its beginning, in silence.
@@ -37,7 +37,7 @@ index d4a6483..55714cd 100644
      // "filling"/"remplir" is unpackfs -- "Filling up filesystems." and
      // "Remplir les systèmes de fichiers." -- and NO word of this table
      // matched it until 2026-11-06. Copying is the longest part of an
-@@ -3661,8 +3661,6 @@ var installStageRules = [
+@@ -3719,8 +3719,6 @@ var installStageRules = [
      // ready". "filling" rather than "filesystem": umount says "Unmount
      // file systems", which would have landed here.
      { key: "installCopy", words: ["rayecopy", "filling", "remplir", "unpack", "extract", "décompress", "copie", "заповнен", "розпакув", "копію", "витяг", "заполнен", "распаков", "копиров", "извлеч"] },
@@ -46,7 +46,7 @@ index d4a6483..55714cd 100644
      // "log" was in this list and had to go. It was meant for
      // shellprocess@logs, which cannot match it -- shellprocess has no name
      // setting, so every one of the six instances is called Calamares' own
-@@ -3702,14 +3700,13 @@ function installStep(stage) {
+@@ -3760,14 +3758,13 @@ function installStep(stage) {
  // The steps of settings.conf's show sequence, by position, and the stage
  // each one belongs to in the progress line of the top bar.
  var steps = ["language", "region", "keyboard", "network", "disk", "device",
@@ -64,10 +64,10 @@ index d4a6483..55714cd 100644
  ]
  
 diff --git a/tests/test_preflight.py b/tests/test_preflight.py
-index 9f831af..e71e98f 100644
+index 1976785..3de9b49 100644
 --- a/tests/test_preflight.py
 +++ b/tests/test_preflight.py
-@@ -160,6 +160,11 @@ def test_another_linux_owning_the_esp_is_named(tmp_path):
+@@ -161,6 +161,11 @@ def test_another_linux_owning_the_esp_is_named(tmp_path):
      assert lines == ["shared-efi /dev/sda1"], lines
  
  
@@ -79,6 +79,20 @@ index 9f831af..e71e98f 100644
  def test_an_esp_of_our_own_family_only_is_left_alone(tmp_path):
      code, lines = run(tmp_path, f"/dev/sda1 vfat {ESP}\n", no_probe=True,
                        esp_holds="Microsoft")
+@@ -171,8 +176,11 @@ def test_an_efi_partition_that_turns_read_only_when_written_is_named(tmp_path):
+     """It mounts like a whole one. grub-install found out, as the last step."""
+     table = f"/dev/sda1 vfat {ESP}\n"
+     assert run(tmp_path, table, esp_holds="Microsoft", after_writing="ro")[1] == ["efi-check /dev/sda1"]
+-    assert run(tmp_path, table, esp_holds="Microsoft", after_writing="rw")[1] == []
+-    calls = (tmp_path / "calls").read_text()
++    # in a folder of its own: here the first one still has the EFI/Raye it wrote
++    whole = tmp_path / "whole"
++    whole.mkdir()
++    assert run(whole, table, esp_holds="Microsoft", after_writing="rw")[1] == []
++    calls = (whole / "calls").read_text()
+     assert "snapshot /dev/sda1" in calls, "written on the PC's disk, not on a copy"
+ 
+ 
 diff --git a/tests/test_setupchoices.py b/tests/test_setupchoices.py
 index bceb278..afaa909 100644
 --- a/tests/test_setupchoices.py
@@ -103,7 +117,7 @@ index bceb278..afaa909 100644
  
  def test_job_with_nothing_to_go_on_changes_nothing(sc, monkeypatch, tmp_path):
 diff --git a/tests/ui/tst_disk.qml b/tests/ui/tst_disk.qml
-index 0d45a18..130c6f4 100644
+index 9bf073f..f3ce986 100644
 --- a/tests/ui/tst_disk.qml
 +++ b/tests/ui/tst_disk.qml
 @@ -259,8 +259,9 @@ TestCase {
@@ -127,10 +141,10 @@ index 0d45a18..130c6f4 100644
              return
          verify(!box.checked, "said before the box is ticked")
 diff --git a/tests/ui/tst_keys.qml b/tests/ui/tst_keys.qml
-index 55e4bbe..c5c023a 100644
+index 02c6440..bc4fb09 100644
 --- a/tests/ui/tst_keys.qml
 +++ b/tests/ui/tst_keys.qml
-@@ -247,20 +247,7 @@ Item {
+@@ -279,20 +279,7 @@ Item {
              page.answerQuestion(true)
              verify(page.complete)
              tryVerify(() => root.Window.window.active, 5000, "the page has the keys again")
@@ -391,20 +405,31 @@ index 354f0af..8dabe44 100755
 +        disk[kind] = [entry for entry in disk[kind] if entry["mode"] != "keep"]
 +print(json.dumps(shown, ensure_ascii=False))
 diff --git a/usr/libexec/raye-preflight b/usr/libexec/raye-preflight
-index 2aff070..82d7da2 100755
+index 6dab49f..3e5b00e 100755
 --- a/usr/libexec/raye-preflight
 +++ b/usr/libexec/raye-preflight
-@@ -8,7 +8,8 @@
- #   ntfs-check <device>    the volume is inconsistent and wants chkdsk
- #   ntfs-busy <device>     something else holds it, or it is a FakeRAID set
+@@ -10,7 +10,8 @@
  #   ntfs-unknown <device>  we did not understand this volume
+ #   efi-check <device>     the EFI partition is damaged: it turns read-only as soon
+ #                          as something is written there
 -#   shared-efi <device>    another system of the same family owns EFI/ubuntu
 +#   shared-efi <device>    another system of the same family owns EFI/ubuntu,
 +#                          or another Raye on Arch owns EFI/Raye
  #   linux-hibernated <device>  a swap holding a Linux hibernation image: the
  #                          system it belongs to must not have its disk touched
  #   raye-files <device>    files an install that stopped was keeping, their only copy
-@@ -106,7 +107,9 @@ lsblk -rnpo PATH,FSTYPE,PARTTYPE | while read -r dev fstype parttype; do
+@@ -83,8 +84,8 @@ esp_write() {
+     look=$(mktemp -d /run/raye-esp-look.XXXXXX)
+     if mount -t vfat -o rw "$1" "$look"; then
+         code=0
+-        mkdir -p "$look/EFI/ubuntu" "$look/EFI/BOOT"
+-        for folder in ubuntu BOOT; do
++        mkdir -p "$look/EFI/Raye" "$look/EFI/BOOT"
++        for folder in Raye BOOT; do
+             head -c 3000000 /dev/zero > "$look/EFI/$folder/raye-look.tmp"
+         done
+         sync -f "$look"
+@@ -140,7 +141,9 @@ lsblk -rnpo PATH,FSTYPE,PARTTYPE | while read -r dev fstype parttype; do
              if [ "$parttype" = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ]; then
                  mnt=$(mktemp -d /run/raye-esp.XXXXXX)
                  if mount -o ro "$dev" "$mnt" 2>/dev/null; then

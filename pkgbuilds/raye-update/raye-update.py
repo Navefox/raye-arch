@@ -418,10 +418,11 @@ def classify(name, _origins=()):
     return "driver" if DRIVER.match(name) else "system"
 
 
-def list_updates(on_percent=None, timeout=3600):
+def list_updates(on_percent=None, timeout=3600, refresh=True):
     if busy():
         return None, None, BUSY
-    broken, count, text = _read_lists(on_percent, timeout)
+    # None: which sources do not answer stays as it was known
+    broken, count, text = _read_lists(on_percent, timeout) if refresh else (None, 0, "")
     if count and len(broken) >= count:
         return None, broken, text
     if busy():
@@ -904,6 +905,7 @@ for name, function in {
         "is_store_app": lambda p, owned: False,
         "list_updates": list_updates,
         "live_set": live_set,
+        "next_applies": lambda: False,               # no PC here has Raye 3
         "obsolete_plan": lambda coming=(): [],
         "offline_names": offline_names,
         "only_kernels_without_room": no_room_to_start,

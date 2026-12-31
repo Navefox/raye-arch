@@ -12,10 +12,10 @@ index 1485ebb..5f23fa1 100644
          assert lines.index(line) < run
  
 diff --git a/tests/test_rayecopy.py b/tests/test_rayecopy.py
-index c0ecd57..277e334 100644
+index df66ac4..4a9a3b3 100644
 --- a/tests/test_rayecopy.py
 +++ b/tests/test_rayecopy.py
-@@ -127,7 +127,7 @@ def test_too_little_room_stops_before_the_copy_with_both_figures(job, monkeypatc
+@@ -126,7 +126,7 @@ def test_too_little_room_stops_before_the_copy_with_both_figures(job, monkeypatc
  
  
  def test_a_damaged_stick_stops_before_the_copy(job, monkeypatch):
@@ -24,7 +24,7 @@ index c0ecd57..277e334 100644
      monkeypatch.setattr(job, "copy", never)
      assert "COPY-STICK" in job.run()[1].split("\n")
  
-@@ -254,6 +254,7 @@ def test_the_copy_has_its_share_of_the_progress_bar():
+@@ -253,6 +253,7 @@ def test_the_copy_has_its_share_of_the_progress_bar():
  def load_script(name):
      loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), str(REPO / "usr/libexec" / name))
      module = types.ModuleType(loader.name)
@@ -32,7 +32,7 @@ index c0ecd57..277e334 100644
      loader.exec_module(module)
      return module
  
-@@ -262,24 +263,22 @@ def load_script(name):
+@@ -261,24 +262,22 @@ def load_script(name):
  def stick(tmp_path):
      import hashlib
      top = tmp_path / "stick"
@@ -64,6 +64,42 @@ index c0ecd57..277e334 100644
      image.unlink()
      assert check(stick, rest=lambda s: None).startswith("state=bad")
  
+diff --git a/tests/test_rayedisk_stick.py b/tests/test_rayedisk_stick.py
+index 30f40a0..aaf2810 100644
+--- a/tests/test_rayedisk_stick.py
++++ b/tests/test_rayedisk_stick.py
+@@ -172,13 +172,13 @@ def test_a_list_of_checksums_that_cannot_be_read_is_a_damaged_stick(tmp_path, mo
+     module = importlib.util.module_from_spec(importlib.util.spec_from_loader("media_check_list", loader))
+     loader.exec_module(module)
+     assert module.check(tmp_path) == "state=unknown"
+-    (tmp_path / "md5sum.txt").write_bytes(bytes(4096))
+-    assert module.check(tmp_path) == "state=bad ./md5sum.txt"
++    (tmp_path / "airootfs.sha512").write_bytes(bytes(4096))
++    assert module.check(tmp_path) == "state=bad airootfs.sha512"
+ 
+     def broken(*_a, **_k):
+         raise OSError(5, "Input/output error")
+     monkeypatch.setattr(module.pathlib.Path, "read_text", broken)
+-    assert module.check(tmp_path) == "state=bad ./md5sum.txt"
++    assert module.check(tmp_path) == "state=bad airootfs.sha512"
+ 
+ 
+ def test_every_language_says_it():
+@@ -188,11 +188,10 @@ def test_every_language_says_it():
+ 
+ # -------------------------------------------------- the launcher and the check
+ def test_the_real_check_hurries_on_the_signal_and_ends_with_a_verdict(tmp_path):
+-    casper = tmp_path / "top/casper"
+-    casper.mkdir(parents=True)
+-    (casper / "a").write_bytes(b"raye")
++    (tmp_path / "top").mkdir()
++    (tmp_path / "top/airootfs.sfs").write_bytes(b"raye")
+     import hashlib
+-    (tmp_path / "top/md5sum.txt").write_text(hashlib.md5(b"raye").hexdigest() + "  ./casper/a\n")
++    (tmp_path / "top/airootfs.sha512").write_text(hashlib.sha512(b"raye").hexdigest() + "  airootfs.sfs\n")
+     loader = SourceFileLoader("media_check", str(CHECKER))
+     module = importlib.util.module_from_spec(importlib.util.spec_from_loader("media_check", loader))
+     loader.exec_module(module)
 diff --git a/tests/test_try.py b/tests/test_try.py
 index ad80979..6c336ec 100644
 --- a/tests/test_try.py
@@ -95,7 +131,7 @@ index ad80979..6c336ec 100644
 -    assert rules.index('ENV{boot}!="casper"') < shown < rules.index('SUBSYSTEMS=="usb"')
 +    assert rules.index('ENV{archisobasedir}==""') < shown < rules.index('SUBSYSTEMS=="usb"')
 diff --git a/usr/lib/calamares/modules/rayecopy/main.py b/usr/lib/calamares/modules/rayecopy/main.py
-index 8deee46..e788ae5 100644
+index 714bff9..8642dc6 100644
 --- a/usr/lib/calamares/modules/rayecopy/main.py
 +++ b/usr/lib/calamares/modules/rayecopy/main.py
 @@ -27,9 +27,12 @@ sys.dont_write_bytecode = True
@@ -112,8 +148,8 @@ index 8deee46..e788ae5 100644
 +IMAGE_SIZE = "/usr/lib/raye-live/unpacked-size"
  CHOICES = "/run/raye-setup/choices"
  MEDIA = "/run/raye-setup/media"
- CHECKER = "/usr/libexec/raye-media-check"
-@@ -247,7 +250,7 @@ def copy(root, total):
+ KMSG = "/dev/kmsg"
+@@ -246,7 +249,7 @@ def copy(root, total):
      kernel = KernelLog()
      names = target_names(root)
      try:
@@ -174,22 +210,24 @@ index a69d4ff..45c9fd7 100644
  ENV{DM_NAME}=="raye-look-*", ENV{UDISKS_IGNORE}="1"
  # 90-raye-hide-system.rules hides the disk of the Raye that is running; here
 diff --git a/usr/libexec/raye-media-check b/usr/libexec/raye-media-check
-index 5324eec..e578d3d 100755
+index bdd400e..a2472bd 100755
 --- a/usr/libexec/raye-media-check
 +++ b/usr/libexec/raye-media-check
-@@ -7,8 +7,9 @@ while the person answers Setup's questions.
+@@ -7,9 +7,10 @@ while the person answers Setup's questions.
  
- The result file holds one line: state=checking, state=good, state=stopped (the
- install began), state=unknown (no checksums), or state=bad and the file. Only
--what Setup copies from is read: the image and the extra desktops. It rests as
--long as it reads, so the pages stay quick on a slow stick.
-+what Setup copies from is read: the image. It rests as long as it reads, so the
-+pages stay quick on a slow stick. When archiso copied the image to memory it let
-+go of the stick, and there is nothing to read.
+ The result file holds one line: state=checking and the pieces read so far,
+ state=good, state=unknown (no checksums), or state=bad and the file. Only what
+-Setup copies from is read: the image and the extra desktops. It rests as long
+-as it reads, so the pages stay quick on a slow stick, until SIGUSR1: the disk
+-step waits for the verdict (rayedisk_stick).
++Setup copies from is read: the image. It rests as long as it reads, so the
++pages stay quick on a slow stick, until SIGUSR1: the disk step waits for the
++verdict (rayedisk_stick). When archiso copied the image to memory it let go of
++the stick, and there is nothing to read.
  """
  import hashlib
  import os
-@@ -18,18 +19,20 @@ import sys
+@@ -19,14 +20,16 @@ import sys
  import time
  
  CHUNK = 4 * 1024 * 1024
@@ -208,53 +246,61 @@ index 5324eec..e578d3d 100755
 +    return [(p[0], p[1].strip().lstrip("*")) for p in pairs if len(p) == 2]
  
  
--def md5_of(path, rest=time.sleep):
+ class Pace:
+@@ -44,8 +47,8 @@ class Pace:
+             self.sleep(seconds)
+ 
+ 
+-def md5_of(path, rest=time.sleep, moved=lambda: None):
 -    digest = hashlib.md5(usedforsecurity=False)
-+def checksum_of(path, rest=time.sleep):
++def checksum_of(path, rest=time.sleep, moved=lambda: None):
 +    digest = hashlib.sha512(usedforsecurity=False)
      with open(path, "rb", buffering=0) as f:
          while True:
              started = time.monotonic()
-@@ -42,11 +45,11 @@ def md5_of(path, rest=time.sleep):
+@@ -59,11 +62,11 @@ def md5_of(path, rest=time.sleep, moved=lambda: None):
              rest(min(time.monotonic() - started, LONGEST_REST))
  
  
--def matches(path, md5, rest=time.sleep):
-+def matches(path, wanted_sum, rest=time.sleep):
+-def matches(path, md5, rest=time.sleep, moved=lambda: None):
++def matches(path, wanted_sum, rest=time.sleep, moved=lambda: None):
      # a second read, off the stick again, before calling it bad
      for _ in range(2):
          try:
--            if md5_of(path, rest) == md5:
-+            if checksum_of(path, rest) == wanted_sum:
+-            if md5_of(path, rest, moved) == md5:
++            if checksum_of(path, rest, moved) == wanted_sum:
                  return True
          except OSError:
              pass
-@@ -55,13 +58,13 @@ def matches(path, md5, rest=time.sleep):
+@@ -79,15 +82,15 @@ def check(top, rest=time.sleep, moved=lambda pieces: None):
+         moved(pieces)
  
- def check(top, rest=time.sleep):
      try:
 -        files = wanted((top / "md5sum.txt").read_text(encoding="utf-8", errors="replace"))
 +        files = wanted((top / LIST).read_text(encoding="utf-8", errors="replace"))
+     except FileNotFoundError:
+         return "state=unknown"
      except OSError:
          files = []
      if not files:
-         return "state=unknown"
+-        return "state=bad ./md5sum.txt"
 -    for md5, name in files:
--        if not matches(top / name, md5, rest):
+-        if not matches(top / name, md5, rest, one_more):
++        return f"state=bad {LIST}"
 +    for wanted_sum, name in files:
-+        if not matches(top / name, wanted_sum, rest):
++        if not matches(top / name, wanted_sum, rest, one_more):
              return f"state=bad {name}"
      return "state=good"
  
-@@ -74,7 +77,7 @@ def say(result, text):
+@@ -100,7 +103,7 @@ def say(result, text):
  
  def main(argv):
      result = pathlib.Path(argv[1])
 -    top = pathlib.Path(argv[2] if len(argv) > 2 else "/cdrom")
 +    top = pathlib.Path(argv[2] if len(argv) > 2 else STICK)
  
-     def stop(*_):
-         say(result, "state=stopped")
+     pace = Pace()
+     os.nice(19)
 diff --git a/usr/libexec/raye-save-log b/usr/libexec/raye-save-log
 index 2743294..02bc1a1 100755
 --- a/usr/libexec/raye-save-log
@@ -305,7 +351,7 @@ index 2743294..02bc1a1 100755
              parts.append(f"{name}: {pathlib.Path(name).read_text(errors='replace').strip()}")
          except OSError:
 diff --git a/usr/libexec/raye-stick-page b/usr/libexec/raye-stick-page
-index cbee227..5283a4b 100755
+index 013e587..1811d0d 100755
 --- a/usr/libexec/raye-stick-page
 +++ b/usr/libexec/raye-stick-page
 @@ -26,7 +26,7 @@ WAIT = 30

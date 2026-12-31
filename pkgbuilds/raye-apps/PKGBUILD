@@ -6,7 +6,7 @@
 # the desktop portal and the names given to the stock apps.
 
 pkgname=raye-apps
-pkgver=1.1.0.dev4.r97.g945cf25
+pkgver=1.1.1.dev1.r122.gab5471d
 pkgrel=1
 pkgdesc="Raye's small desktop apps"
 arch=('x86_64')
@@ -19,7 +19,7 @@ depends=('dconf' 'kconfig' 'kcoreaddons' 'kcrash' 'kdbusaddons' 'kguiaddons' 'ki
          'xdg-desktop-portal-kde')
 makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja' 'plasma-wayland-protocols' 'python')
 checkdepends=('glibc-locales' 'inter-font')
-_commit=945cf25935212f3af4f628a9974c46ea944f6d4e
+_commit=ab5471d0c2abddce13d94fafc2d218ede8318e2d
 source=("$pkgname::git+https://github.com/Raye-Linux/apps.git#commit=$_commit"
         'arch.patch'
         'raye-app-names.hook')

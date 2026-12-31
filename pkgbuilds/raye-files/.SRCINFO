@@ -1,6 +1,6 @@
 pkgbase = raye-files
 	pkgdesc = Raye Explorer: the file manager of the Raye desktop
-	pkgver = 25.12.3.raye30.dev12.r123.ga8069a2
+	pkgver = 25.12.3.raye30.1.r130.gb16edde
 	pkgrel = 1
 	url = https://github.com/Raye-Linux/files
 	arch = x86_64
@@ -71,7 +71,7 @@ pkgbase = raye-files
 	backup = etc/xdg/dolphinrc
 	backup = etc/xdg/kded_device_automounterrc
 	backup = etc/xdg/xdg-desktop-portal/portals.conf
-	source = raye-files::git+https://github.com/Raye-Linux/files.git#commit=a8069a230abc2783320e537e4754b00e2b1806a8
+	source = raye-files::git+https://github.com/Raye-Linux/files.git#commit=b16edde6ed42cae42daca586d82869a71c94ba68
 	source = DolphinVcsConfig.cmake
 	sha256sums = SKIP
 	sha256sums = 26c7f8d292a36d5e05fb7396165114b1af8d658b8737d6894a95bb5cf9ed9900

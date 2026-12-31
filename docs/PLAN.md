@@ -78,7 +78,7 @@ How it works:
 
 Raye Linux is KDE Plasma 6 with Raye's theme, shell and apps on top. Each
 row is one upstream Raye repository and the packages built from it. They are
-the development versions of Raye 4.0 for now.
+Raye 4.0 as it was finished on 30 December 2026.
 
 | Raye repository | Packages | Notes |
 |---|---|---|
@@ -227,7 +227,7 @@ What builds today leaves these out, each for a stated reason:
   as extra downloads. Neither has a recipe here yet.
 - **Raye .NET desktop.** An extra download as well, without a recipe yet, so
   Raye Store does not offer it here.
-- **Apps that exist only as a .deb.** Raye Store hides them: ArtCraft,
+- **Apps that exist only as a .deb.** Raye Store hides them, such as ArtCraft,
   TeamViewer, Etcher, Mullvad and OpenCode. Nightcap comes from its makers' own
   signed Flatpak repository, which `raye-store` names in
   `/usr/share/flatpak/remotes.d`.
@@ -245,6 +245,8 @@ What builds today leaves these out, each for a stated reason:
   built, so every installed system has the same one. It only matters where
   `brltty` is turned on, and there only to other users of the same PC. Raye Setup
   should make a new one.
+- **The New Year window.** Upstream's `raye-new-year` counts down to 2027. Its
+  source is not public yet, so there is no recipe.
 - **Newer parts of upstream's `iso`.** `raye-firmware` and `raye-firmware-pc`
   (Arch has its own firmware packages), `raye-netinstall` and
   `raye-speed-test` have no recipe here.
@@ -254,9 +256,10 @@ What builds today leaves these out, each for a stated reason:
 Restore points before and after each change, one a day, and the way back to
 one from Settings or the boot menu; the firewall with private and public
 networks; notices about a full disk, a low battery or a crash; the sleep
-guard; printing to PDF; "Restart to Windows"; the weekly clean-up; light mode
-on a PC with little memory; the keyboard of a Chromebook; Firefox's defaults;
-what a new account starts with; the repairs a PC makes by itself. It is built
+guard; printing to PDF; "Restart to Windows"; Windows drives that open without
+harm to them; the weekly clean-up; light mode on a PC with little memory; the
+keyboard of a Chromebook; Firefox's defaults; what a new account starts with;
+the repairs a PC makes by itself. It is built
 from upstream's files with patches for what Arch does another way, and
 upstream's tests run in `check()`. Upstream's small background helpers are one
 Rust program, `raye-helper`, which `raye-base` and `raye-tuning` both use.
@@ -272,6 +275,9 @@ Left out, with the reason:
 - Early start of the firewall: Arch's `ufw.service` already starts early.
 - The pointer workaround for AMD cards: `linux-raye` has the fix.
 - `raye-scx`: Arch's `scx-scheds` has the same scheduler.
+- `raye-driver-fit`, which looks for the NVIDIA driver Raye's modules fit, and
+  the rule that keeps DKMS away from Raye's kernel: here the modules name the
+  one driver they fit, and nothing is compiled on the PC.
 
 Upstream puts its own files in place of those of other packages, such as the
 start-up entry of Clock. pacman does not allow that. Where systemd starts the
@@ -304,6 +310,15 @@ then says what it could not do. "Check my PC" in Settings runs the same.
   They count as wanted when something does start them; "masked" is off.
 - Going back by itself after starts that fail is in the program, but nothing
   starts it, like upstream.
+
+### Windows drives
+
+Windows leaves a drive half open when it sleeps instead of shutting down, and
+writing to it then loses files. `mount.ntfs3` asks before each such drive opens:
+one that Windows did not close is not opened for writing, and Files says why. A
+data drive inside the PC that was opened in Files once opens again at sign-in,
+without a password. Both are upstream's; here the group that may do it is
+`wheel`.
 
 ### When the memory runs out
 
@@ -484,3 +499,5 @@ the functions that talk to APT. What differs on Arch:
 - A new package that does not fit what is installed waits, with those that go
   with it, and the rest comes. pacman by itself refuses the whole update.
 - There is one channel; the Insider page has nothing to switch to yet.
+- Upstream lets a PC with Raye 3 wait for the midnight Raye 4.0 opens. No Raye
+  Arch has Raye 3, so nothing waits here.

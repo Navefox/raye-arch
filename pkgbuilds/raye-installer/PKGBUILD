@@ -21,8 +21,8 @@
 # out too: it only answers questions no page here asks.
 
 pkgname=raye-installer
-pkgver=4.0.0.dev6.r154.g1ca98ec
-pkgrel=2
+pkgver=4.0.2.r182.g70d876b
+pkgrel=1
 pkgdesc="Raye Setup: install Raye Arch from the live system"
 arch=('any')
 url="https://github.com/Raye-Linux/installer"
@@ -40,7 +40,7 @@ optdepends=('orca: the screen reader button'
             'raye-theme: the icon of the installer')
 makedepends=('git')
 checkdepends=('desktop-file-utils' 'inter-font' 'python-pillow' 'python-pytest' 'python-yaml')
-_commit=1ca98ec05b0027f4a3ca7790e4ba4569519828eb
+_commit=70d876be7322c5ae5f96e1c6578a1b538ebd7b33
 # Settings of Raye Setup that are not upstream's own work, or that name
 # something of Ubuntu: written new for Arch, from Calamares' documentation.
 _settings=(bootloader.conf fstab.conf grubcfg.conf initcpio.conf keyboardq.conf machineid.conf
@@ -68,8 +68,8 @@ sha256sums=('SKIP'
             'bf7d9f681d151dedbee8b3e65a59d1344a194cc8e95c020db85922cd4f7423e0'
             '96fa4ee18056fc71550ec75d1444104c15814f1f94ebad04a7b13a4d7e761871'
             'c075cd46d1a06369043bbc9d43c23d2536cf462ec18a608bf13d9a18918c1bb7'
-            'fa60732c969ba078d49870197d4f45945ab80e05f1044c27962b45675344f47b'
-            '4ed0471c6610cbed7d6d88e1238ec8dfbf015ae480efaaa719f7f53853d3a0ac'
+            'd264893b8d4152f225b8df01f5a8bb2612ad10ce4f4e404ed23476405194edb7'
+            'b2c3c03b78c0f4677cff3fee1a2d46098b6b0828b2b1db2ca27da8c37a17e404'
             'ae1f2a3063a5d86a96885b0d3e9efe2d49a3860a09e6c402b889e10a815dce6b'
             'c03e0c50a40ccb288178fbc541deba4586526b69c2199d4cc6dd9410bbb4c822'
             '062c4d1dd6f455001991644619b0f34e5a00e7f8d14b1b87aa3f0f02c2fdc81a'
