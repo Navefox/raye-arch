@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Maintainer: whozach <354028294+whozach@users.noreply.github.com>
 
-# The part of Plasma that saves power, with Raye's fix for the screen lock: the
-# PC asks for the password again when the screen turned off by itself. Settings
-# promises that under "If you've been away".
+# The part of Plasma that saves power, with two fixes by Raye. The PC asks for
+# the password again when the screen turned off by itself: Settings promises that
+# under "If you've been away". And an outside screen stays readable at the lowest
+# brightness.
 #
 # The package has the name of Arch's own and a release number just above it,
 # so it stands in for that one and gives way to Arch's next version. Raise
@@ -11,8 +12,8 @@
 
 pkgname=powerdevil
 pkgver=6.8.4
-pkgrel=1.1
-pkgdesc="Saves power in Plasma, with Raye's fix for the screen lock"
+pkgrel=1.2
+pkgdesc="Saves power in Plasma, with Raye's fixes for the screen"
 arch=('x86_64')
 url="https://kde.org/plasma-desktop/"
 license=('LGPL-2.0-or-later')
@@ -27,15 +28,20 @@ optdepends=('kinfocenter: the page about energy in Info Center'
             'power-profiles-daemon: choose between saving power and speed'
             'tlp: another way to choose between saving power and speed')
 source=("https://download.kde.org/stable/plasma/$pkgver/$pkgname-$pkgver.tar.xz"{,.sig}
-        '0001-the-session-locks-when-the-screen-turns-off-by-itself.patch')
+        '0001-the-session-locks-when-the-screen-turns-off-by-itself.patch'
+        '0002-an-outside-screen-stays-readable.patch')
 sha256sums=('a36bac1adc9819a93b8a5dcdb89e9b377c89af95be52012c4c4345a80addb224'
             'SKIP'
-            '3cbcd5706eeccca3b4e18d1fd6edd81302595ace1e9877efdcad65d8e1b17447')
+            '3cbcd5706eeccca3b4e18d1fd6edd81302595ace1e9877efdcad65d8e1b17447'
+            'b8db62000f43148baa14742e650a34d296e56a3d8c68519056179d8aa5113369')
 # Bhushan Shah, who signs the releases, from KDE's list of release keys.
 validpgpkeys=('58743C0A93487794BC44ECE873C3D7758E7A544A')
 
 prepare() {
-  patch -d "$pkgname-$pkgver" -Np1 -i "$srcdir/0001-the-session-locks-when-the-screen-turns-off-by-itself.patch"
+  local _patch
+  for _patch in "$srcdir"/000[12]-*.patch; do
+    patch -d "$pkgname-$pkgver" -Np1 -i "$_patch"
+  done
 }
 
 build() {

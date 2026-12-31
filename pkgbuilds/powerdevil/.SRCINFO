@@ -1,7 +1,7 @@
 pkgbase = powerdevil
-	pkgdesc = Saves power in Plasma, with Raye's fix for the screen lock
+	pkgdesc = Saves power in Plasma, with Raye's fixes for the screen
 	pkgver = 6.8.4
-	pkgrel = 1.1
+	pkgrel = 1.2
 	url = https://kde.org/plasma-desktop/
 	arch = x86_64
 	license = LGPL-2.0-or-later
@@ -46,9 +46,11 @@ pkgbase = powerdevil
 	source = https://download.kde.org/stable/plasma/6.8.4/powerdevil-6.8.4.tar.xz
 	source = https://download.kde.org/stable/plasma/6.8.4/powerdevil-6.8.4.tar.xz.sig
 	source = 0001-the-session-locks-when-the-screen-turns-off-by-itself.patch
+	source = 0002-an-outside-screen-stays-readable.patch
 	validpgpkeys = 58743C0A93487794BC44ECE873C3D7758E7A544A
 	sha256sums = a36bac1adc9819a93b8a5dcdb89e9b377c89af95be52012c4c4345a80addb224
 	sha256sums = SKIP
 	sha256sums = 3cbcd5706eeccca3b4e18d1fd6edd81302595ace1e9877efdcad65d8e1b17447
+	sha256sums = b8db62000f43148baa14742e650a34d296e56a3d8c68519056179d8aa5113369
 
 pkgname = powerdevil
