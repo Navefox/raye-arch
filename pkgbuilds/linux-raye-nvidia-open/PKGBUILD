@@ -12,8 +12,8 @@
 pkgbase=linux-raye-nvidia-open
 pkgname=('linux-raye-nvidia-open' 'raye-nvidia')
 pkgver=620.85.02
-_kernel=7.3.11-1
-pkgrel=3
+_kernel=7.3.11-2
+pkgrel=4
 pkgdesc="NVIDIA's open kernel modules for the Raye kernel"
 arch=('x86_64')
 url="https://github.com/NVIDIA/open-gpu-kernel-modules"

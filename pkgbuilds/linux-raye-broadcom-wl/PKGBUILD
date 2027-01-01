@@ -12,8 +12,8 @@
 
 pkgname=linux-raye-broadcom-wl
 pkgver=6.30.223.271
-_kernel=7.3.11-1
-pkgrel=2
+_kernel=7.3.11-2
+pkgrel=3
 pkgdesc="Broadcom's Wi-Fi driver for the Raye kernel"
 arch=('x86_64')
 url="https://www.broadcom.com/support/download-search?pf=Wireless+LAN+Infrastructure"

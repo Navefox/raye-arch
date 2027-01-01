@@ -94,7 +94,7 @@ Raye 4.0 as it was finished on 30 December 2026.
 | `account`, `community` | `raye-account`, `raye-community` | |
 | `wine` | `raye-wine`, `raye-windows-apps` | Windows programs open with a double click (see section 13). |
 | `iso` | `raye-proton` | What Steam runs Windows games with. The build Raye publishes, since making it takes hours and runs in Steam's own runtime. Upstream now fetches it after the install; here it stays on the image, so games work without a download. |
-| (kernel.org) | `linux-raye` | Mainline with the Raye kernel's scheduler, I/O and network choices. It follows the version Arch has. Upstream's patches that are in that version already are taken out by `fixes-in-<version>.patch`. |
+| (kernel.org) | `linux-raye` | Mainline with the Raye kernel's scheduler, I/O and network choices. It follows the version Arch has. Upstream's patches that are in that version already are taken out by `fixes-in-<version>.patch`; `adios-stuck-write.patch` mends its disk scheduler (see section 12). |
 | (NVIDIA) | `linux-raye-nvidia-open`, `raye-nvidia` | NVIDIA's open kernel modules built for `linux-raye`, and the package that brings the whole driver (see section 12). |
 | (Broadcom) | `linux-raye-broadcom-wl` | The driver of some Wi-Fi cards the kernel has none for (see section 12). |
 | written here | `raye-packages` | Answers the questions Raye's programs ask `dpkg-query`, `apt-cache` and `apt-get`, from pacman's own records (see below). |
@@ -402,6 +402,19 @@ menu instead of failing later.
 - mkarchiso gives everything in the image one date. fontconfig 2.19 then keeps
   the list it made halfway through the packages, and a third of the fonts was
   missing, Raye's own too. `iso/build.sh` has the list made again at the end.
+
+### A write that never ended
+
+Raye's kernel orders what goes to a disk with its own scheduler, `adios`: on SATA
+SSDs, memory cards and the disks of virtual machines, not on NVMe and hard disks.
+Sometimes a write stayed in it, and every program that waited for the disk hung.
+When two programs write next to each other, the scheduler joins both writes, and
+for that it takes the first one out of its list and puts it back. Whoever had just
+queued it and looked at that moment found an empty list and did not start the disk.
+`adios-stuck-write.patch` in `linux-raye` leaves the mark that there is work up
+meanwhile. With two programs writing side by side the old code stopped 49 times in
+97,000 pairs of writes, the new one not once in 295,000. Raye's own kernel has the
+same code: take the patch out when Raye's series has the fix.
 
 ### Drivers the kernel does not have
 

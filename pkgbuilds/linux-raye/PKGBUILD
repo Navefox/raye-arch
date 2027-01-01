@@ -9,7 +9,7 @@
 pkgbase=linux-raye
 pkgname=('linux-raye' 'linux-raye-headers')
 pkgver=7.3.11
-pkgrel=1
+pkgrel=2
 pkgdesc="The Raye kernel"
 arch=('x86_64')
 url="https://github.com/Raye-Linux/kernel"
@@ -24,7 +24,8 @@ source=("https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$pkgver.tar.xz"
         "raye-kernel::git+https://github.com/Raye-Linux/kernel.git#commit=$_commit"
         "config-arch-$_archtag::https://gitlab.archlinux.org/archlinux/packaging/packages/linux/-/raw/$_archtag/config.x86_64"
         'arch.config'
-        'fixes-in-7.3.11.patch')
+        'fixes-in-7.3.11.patch'
+        'adios-stuck-write.patch')
 # Greg Kroah-Hartman, who signs the stable releases.
 validpgpkeys=('647F28654894E3BD457199BE38DBBDC86092693E')
 sha256sums=('8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e'
@@ -32,7 +33,8 @@ sha256sums=('8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e'
             'SKIP'
             '8e739a0709bb257d9b6fc5311d314417c80ffb54b493ea9986f27865cfe15a23'
             'f8a5c7912c56e65352fa0214578c58f27a681ca3570e3a1c03283b55c1c7e66a'
-            '995e3b23081e30d91b8c5750c4b2fc7a7424c944c69f093fee45f9cbfd30a680')
+            '995e3b23081e30d91b8c5750c4b2fc7a7424c944c69f093fee45f9cbfd30a680'
+            '3f7ac7d849075725d8209ca500565a723e0a580767e1cd0e7ea74ed690ac25d4')
 
 # Every make runs with Clang and the LLVM tools: Raye's kernel is built
 # with ThinLTO, which GCC cannot do.
@@ -55,6 +57,9 @@ prepare() {
     echo "  ${_patch##*/}"
     patch -p1 --fuzz=0 --forward --batch -i "$_raye/upstream/$_patch"
   done < "$_raye/upstream/series"
+
+  # A write could stay in the disk scheduler of that series for ever.
+  patch -p1 --fuzz=0 --forward --batch -i "$srcdir/adios-stuck-write.patch"
   "$_raye/tools/cve-check" .
 
   # The crash screen pictures, one pair for each language.
