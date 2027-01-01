@@ -83,7 +83,10 @@ chmod +x "$work/bin/grub-mkstandalone"
 
 # Raye Setup shows how far it is, and asks for enough room, by the size the
 # system has when it is unpacked. It is known when the system gets packed.
-printf '#!/bin/bash\nset -e\nif [[ -d $1/usr/lib/raye-live ]]; then\n  du -sx --block-size=1 "$1" | cut -f1 >"$1/usr/lib/raye-live/unpacked-size"\nfi\nexec %q "$@"\n' \
+# So is the list of fonts: every file of the image has the same date, so
+# fontconfig takes the list it made halfway through the packages for the
+# last word, and most fonts would be missing, Raye's own too.
+printf '#!/bin/bash\nset -e\nif [[ -d $1/usr/lib/raye-live ]]; then\n  chroot "$1" /usr/bin/fc-cache -rs\n  du -sx --block-size=1 "$1" | cut -f1 >"$1/usr/lib/raye-live/unpacked-size"\nfi\nexec %q "$@"\n' \
   "$(command -v mksquashfs)" >"$work/bin/mksquashfs"
 chmod +x "$work/bin/mksquashfs"
 

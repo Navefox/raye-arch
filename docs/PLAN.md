@@ -399,6 +399,9 @@ menu instead of failing later.
 - "Safe graphics" keeps the kernel's graphics drivers away, so the sign-in
   screen does not wait for them; only NVIDIA's own ignores that start and is
   still waited for (`safe-graphics.patch` in `raye-base`).
+- mkarchiso gives everything in the image one date. fontconfig 2.19 then keeps
+  the list it made halfway through the packages, and a third of the fonts was
+  missing, Raye's own too. `iso/build.sh` has the list made again at the end.
 
 ### Drivers the kernel does not have
 
@@ -452,6 +455,12 @@ Around Christmas the logo wears a hat. Upstream decides that in initramfs-tools;
 here `raye-christmas`, a hook for mkinitcpio, does it before Plymouth starts.
 With systemd the start-up image cannot be written to by then, so the picture goes
 to `/run`, where links in the theme lead.
+
+Plymouth can crash in the moment the boot screen ends (seen once in more than
+20 starts): `ply_boot_splash_free()` does not stop the timer that draws the next
+frame, and when the picture is kept for the desktop nothing else does. The
+sign-in screen comes all the same. It is a fault of Plymouth 26.134.222, still
+there in its source of December 2026, so it is best mended there.
 
 ### Restore points
 
