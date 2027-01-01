@@ -1,0 +1,60 @@
+diff --git a/tests/test_setup_start.py b/tests/test_setup_start.py
+index cc64834..5992bdc 100644
+--- a/tests/test_setup_start.py
++++ b/tests/test_setup_start.py
+@@ -22,7 +22,7 @@ def bench(tmp_path, **programs):
+     bin_.mkdir()
+     (tmp_path / "home").mkdir()
+     (tmp_path / "run").mkdir()
+-    quiet = ["busctl", "xhost", "kwriteconfig6", "pkill", "calamares", "sudo", "orca"]
++    quiet = ["busctl", "xhost", "kwriteconfig6", "pkill", "calamares", "sudo", "orca", "systemctl"]
+     stubs = {**{name: "exit 0" for name in quiet},
+              "systemd-inhibit": 'while case $1 in --*) true ;; *) false ;; esac; do shift; done; exec "$@"',
+              **{name.replace("_", "-") if name != "kwin_wayland" else name: body
+@@ -79,6 +79,29 @@ esac""")
+     assert (tmp_path / "run/preflight").read_text() == "hibernated /dev/sda3\nchecked\n"
+ 
+ 
++def test_the_accounts_services_learn_the_screen_before_an_x11_program_starts(tmp_path):
++    # xhost is the first one: it starts Xwayland, and that the X11 helpers
++    env = bench(tmp_path, systemctl='echo "systemctl $*" >>$T/calls', xhost="echo xhost >>$T/calls")
++    for desktop in ([], ["--desktop"]):
++        (tmp_path / "calls").unlink(missing_ok=True)
++        run = subprocess.Popen(["bash", str(RUN), *desktop], env={**env, "RAYE_SETUP_INHIBITED": "1"},
++                               start_new_session=True, stdin=subprocess.DEVNULL,
++                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
++        try:
++            for _ in range(100):
++                if (tmp_path / "calls").exists() and "xhost" in (tmp_path / "calls").read_text():
++                    break
++                time.sleep(0.1)
++        finally:
++            os.killpg(run.pid, 9)
++            run.wait()
++        first = (tmp_path / "calls").read_text().splitlines()[0]
++        if desktop:  # Plasma has told them already
++            assert first == "xhost"
++        else:
++            assert first.startswith("systemctl --user import-environment DISPLAY WAYLAND_DISPLAY ")
++
++
+ def test_the_first_page_says_it_is_there():
+     page = (REPO / "etc/calamares/branding/raye/pages/Language.qml").read_text()
+     assert 'Requests.write("shown"' in page
+diff --git a/usr/libexec/raye-setup-run b/usr/libexec/raye-setup-run
+index 4878052..136033f 100755
+--- a/usr/libexec/raye-setup-run
++++ b/usr/libexec/raye-setup-run
+@@ -46,6 +46,12 @@ if [ "$desktop" = 1 ] && [ -z "${RAYE_SETUP_INHIBITED:-}" ] && command -v system
+         --who="Raye Setup" --why="Installing Raye Linux" "$0" "$@"
+ fi
+ 
++# What the account's own services open here (file dialogs, the helpers of X11
++# programs) has to find this session's screen: without it they crashed, were
++# started again, and crashed. A desktop tells them by itself.
++[ "$desktop" = 1 ] ||
++    systemctl --user import-environment DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE 2>/dev/null
++
+ dir=${RAYE_SETUP_DIR:-/run/raye-setup}
+ requests=$dir/requests
+ 

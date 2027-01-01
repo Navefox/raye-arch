@@ -392,6 +392,10 @@ menu instead of failing later.
 - In Raye Setup the keyboard goes along to each new page. In Calamares 3.4.3
   it stays with the button that was clicked: a field shows its cursor, and
   what is typed is lost (`page-keyboard.patch` in `calamares`).
+- With Setup alone on the screen there is no Plasma that tells the account's
+  own services where that screen is. Without it the helpers for X11 programs
+  and for file dialogs crashed over and over behind Setup
+  (`setup-session.patch` in `raye-installer`).
 
 ### Drivers the kernel does not have
 
