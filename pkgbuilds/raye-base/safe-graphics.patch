@@ -1,0 +1,88 @@
+diff --git a/release/boot/raye-wait-gpu b/release/boot/raye-wait-gpu
+index 983c5f8..06f4931 100755
+--- a/release/boot/raye-wait-gpu
++++ b/release/boot/raye-wait-gpu
+@@ -12,10 +12,17 @@
+ # no driver of this system knows (modprobe -R names no module) is not
+ # waited for: it never will be ready. Whatever happens, SDDM starts: this
+ # runs as ExecStartPre=- and gives up after the limit.
++#
++# "Safe graphics" starts with nomodeset: the kernel's own drivers then leave
++# their cards alone, and waiting for them was 15 s of black screen. NVIDIA's
++# driver does not look at nomodeset, so its card is still waited for.
+ sys=${RAYE_SYSFS:-/sys}
+ modprobe=${RAYE_MODPROBE:-modprobe}
+ limit=${RAYE_WAIT_GPU_SECONDS:-15}
+ step=${RAYE_WAIT_GPU_STEP:-0.2}
++line=
++{ read -r line < "${RAYE_CMDLINE:-/proc/cmdline}"; } 2>/dev/null
++case " $line " in *" nomodeset "*) safe=1 ;; *) safe= ;; esac
+ 
+ # prints the display cards still being set up, one per line
+ pending() {
+@@ -29,7 +36,9 @@ pending() {
+         done
+         alias=$(cat "$dev/modalias" 2>/dev/null) || continue
+         [ -n "$alias" ] || continue
+-        [ -n "$("$modprobe" -R "$alias" 2>/dev/null)" ] || continue
++        drivers=$("$modprobe" -R "$alias" 2>/dev/null)
++        [ -n "$drivers" ] || continue
++        case $safe$drivers in 1*nvidia*) ;; 1*) continue ;; esac
+         echo "${dev##*/}"
+     done
+ }
+diff --git a/release/boot/tests/test_wait_gpu.py b/release/boot/tests/test_wait_gpu.py
+index c7724ec..e9d15c8 100644
+--- a/release/boot/tests/test_wait_gpu.py
++++ b/release/boot/tests/test_wait_gpu.py
+@@ -27,16 +27,18 @@ def card(sys, slot, cls="0x030000", alias="pci:v00001002d00001681", drm=False):
+     return dev
+ 
+ 
+-def fake_modprobe(tmp_path, known=("pci:v00001002",)):
++def fake_modprobe(tmp_path, known=("pci:v00001002",), driver="amdgpu"):
+     path = tmp_path / "modprobe"
+-    cases = " ".join(f'{k}*) echo amdgpu ;;' for k in known)
++    cases = " ".join(f'{k}*) echo {driver} ;;' for k in known)
+     path.write_text(f'#!/bin/sh\n[ "$1" = -R ] || exit 1\ncase "$2" in {cases} esac\n')
+     path.chmod(0o755)
+     return path
+ 
+ 
+-def run(sys, modprobe, limit="2"):
+-    env = dict(os.environ, RAYE_SYSFS=str(sys), RAYE_MODPROBE=str(modprobe),
++def run(sys, modprobe, limit="2", line="quiet splash"):
++    cmdline = pathlib.Path(modprobe).parent / "cmdline"
++    cmdline.write_text(f"BOOT_IMAGE=/boot/vmlinuz {line}\n")
++    env = dict(os.environ, RAYE_SYSFS=str(sys), RAYE_MODPROBE=str(modprobe), RAYE_CMDLINE=str(cmdline),
+                RAYE_WAIT_GPU_SECONDS=limit, RAYE_WAIT_GPU_STEP="0.05")
+     start = time.monotonic()
+     done = subprocess.run([str(HELPER)], env=env, capture_output=True, text=True)
+@@ -81,6 +83,27 @@ def test_a_card_no_driver_knows_is_not_waited_for(tmp_path):
+     assert done.returncode == 0 and took < 1
+ 
+ 
++def test_safe_graphics_does_not_wait_for_a_driver_that_stays_away(tmp_path):
++    sys = tmp_path / "sys"
++    card(sys, "0000:03:00.0")
++    for line in ("nomodeset quiet splash", "quiet nomodeset"):
++        done, took = run(sys, fake_modprobe(tmp_path), line=line)
++        assert done.returncode == 0 and took < 1 and not done.stderr
++    done, took = run(sys, fake_modprobe(tmp_path), limit="0.5", line="raye.nomodeset=0")
++    assert "0000:03:00.0" in done.stderr
++
++
++def test_safe_graphics_still_waits_for_nvidias_own_driver(tmp_path):
++    sys = tmp_path / "sys"
++    card(sys, "0000:01:00.0", alias="pci:v000010DEd00002560")
++    modprobe = fake_modprobe(tmp_path, known=("pci:v000010DE",), driver="nouveau; echo nvidia_drm")
++    done, took = run(sys, modprobe, limit="0.5", line="nomodeset")
++    assert took >= 0.45 and "0000:01:00.0" in done.stderr
++    # without that driver, for example on the stick, there is only nouveau
++    done, took = run(sys, fake_modprobe(tmp_path, known=("pci:v000010DE",), driver="nouveau"), line="nomodeset")
++    assert took < 1 and not done.stderr
++
++
+ def test_no_sysfs_no_wait(tmp_path):
+     done, took = run(tmp_path / "missing", fake_modprobe(tmp_path))
+     assert done.returncode == 0 and took < 1

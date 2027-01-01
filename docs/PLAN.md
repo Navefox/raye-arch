@@ -396,6 +396,9 @@ menu instead of failing later.
   own services where that screen is. Without it the helpers for X11 programs
   and for file dialogs crashed over and over behind Setup
   (`setup-session.patch` in `raye-installer`).
+- "Safe graphics" keeps the kernel's graphics drivers away, so the sign-in
+  screen does not wait for them; only NVIDIA's own ignores that start and is
+  still waited for (`safe-graphics.patch` in `raye-base`).
 
 ### Drivers the kernel does not have
 

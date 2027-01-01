@@ -21,7 +21,7 @@
 pkgbase=raye-base
 pkgname=('raye-helper' 'raye-base')
 pkgver=1.1.1.1.r527.g5a781b3
-pkgrel=1
+pkgrel=2
 arch=('x86_64')
 url="https://github.com/Raye-Linux/iso"
 license=('GPL-3.0-or-later')
@@ -35,6 +35,8 @@ source=("raye-iso::git+https://github.com/Raye-Linux/iso.git#commit=$_commit"
         'hardware-drivers.patch'
         'care.patch'
         'windows-drives.patch'
+        # no wait for a graphics driver that nomodeset keeps away
+        'safe-graphics.patch'
         'raye-any-pc.conf'
         'raye-base-apps.sh'
         'raye-boot-menu'
@@ -53,6 +55,7 @@ sha256sums=('SKIP'
             '1b04bf65cf7c3389ad78dd7eac4eef56d6a3ea448044fe72fd4ec37568c926e0'
             '0c99b3d4207af4b0d2639bc5ffd2d7a875203e9654a568009a5efac8166392de'
             '4cd97f1320adb3b9ca3451e52ce5c6eaf8f43091bed36ceaee5d6f657165b859'
+            '27a6e971f0536cb453cdb72da557d34a5f8be97f60586683ef7c6fcd5804a989'
             '71a6021db15262599ad5c097b036cd25eea28563ba4638d5d831e1a706060a9a'
             'da63b9dd7233118c25d15d0f66cd978346877c3eeb7aedb5b0dc5be2b39d85fd'
             '55d11447cf1240d012b24c05a6e61a1e00d5987a55667f7afa66ee9c8fba825e'
@@ -76,7 +79,7 @@ pkgver() {
 prepare() {
   cd raye-iso/packages/raye-base
   local _patch
-  for _patch in arch boot-menu hardware-drivers care windows-drives; do
+  for _patch in arch boot-menu hardware-drivers care windows-drives safe-graphics; do
     patch -p1 -i "$srcdir/$_patch.patch"
   done
   # Upstream keeps its helpers in /usr/libexec, which Arch does not use.
